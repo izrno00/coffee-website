@@ -1,26 +1,352 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Design tokens. Source of truth: docs/UI-rules.md Part B.
+ * Components use these token utilities only (no raw hex, no arbitrary values).
+ */
+@theme {
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* Colors (B1). The default Tailwind palette is removed so only tokens exist. */
+  --color-*: initial;
+  --color-background: #e9e2db;
+  --color-surface: #fdfdfd;
+  --color-surface-muted: #d9d4d3;
+  --color-surface-muted-hover: #c8c3c2;
+  --color-inverse: #35281c;
+  --color-inverse-raised: rgb(253 253 253 / 0.1);
+  --color-inverse-raised-hover: rgb(253 253 253 / 0.18);
+  --color-ink: #000000;
+  --color-ink-muted: rgb(0 0 0 / 0.7);
+  --color-ink-subtle: rgb(0 0 0 / 0.3);
+  /* Espresso text on light pages and the light header (owner, B6). */
+  --color-ink-warm: #35281c;
+  --color-ink-warm-muted: rgb(53 40 28 / 0.7);
+  --color-on-inverse: #fdfdfd;
+  --color-on-inverse-muted: rgb(253 253 253 / 0.7);
+  --color-accent: #45643d;
+  --color-accent-strong: #3e5737;
+  --color-accent-band: #507047;
+  --color-highlight: #fe991d;
+  --color-border: rgb(0 0 0 / 0.3);
+  --color-border-subtle: rgb(0 0 0 / 0.1);
+  --color-border-strong: rgb(0 0 0 / 0.5);
+  --color-border-inverse: rgb(253 253 253 / 0.7);
+  --color-divider-inverse: rgb(253 253 253 / 0.3);
+  --color-focus: #35281c;
+  --color-focus-inverse: #fdfdfd;
+  --color-success: #45643d;
+  --color-error: #9e3b26;
+  --color-warning: #fe991d;
+  --color-info: #35281c;
+  --color-bot-accent: #45643d;
+  --color-globe-ocean: #4c3a28;
+  --color-globe-land: #826344;
+  --color-map-land: #ede7e0;
+  --color-icon: #3c2e1e;
+  --color-shadow: #2e2318;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Typography (B2): size / line height / weight per role. */
+  --text-display: 3.5rem;
+  --text-display--line-height: 4.5rem;
+  --text-display-compact: 2.25rem;
+  --text-display-compact--line-height: 2.75rem;
+  --text-h2: 2.75rem;
+  --text-h2--line-height: 4rem;
+  --text-h2-compact: 2rem;
+  --text-h2-compact--line-height: 2.5rem;
+  --text-h3: 2rem;
+  --text-h3--line-height: 3rem;
+  --text-h3-compact: 1.5rem;
+  --text-h3-compact--line-height: 2rem;
+  --text-h4: 1.5rem;
+  --text-h4--line-height: 2rem;
+  --text-h4-compact: 1.25rem;
+  --text-h4-compact--line-height: 1.75rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.375rem;
+  --text-small-tight: 0.875rem;
+  --text-small-tight--line-height: 1.25rem;
+  --text-eyebrow: 0.75rem;
+  --text-eyebrow--line-height: 1.125rem;
+
+  /* Small phones: below 375px the carousel controls step down to stay on screen (B6). */
+  --breakpoint-xs: 23.4375rem;
+
+  /* Layout (B3). */
+  --container-content: 70.5rem; /* 1128px */
+  --spacing-header: 5.8125rem; /* 93px */
+  --spacing-section: 6.625rem; /* 106px */
+  --aspect-wide: 11 / 5; /* 2.2:1 photo band on the About page (owner screenshot) */
+
+  /* Shape and elevation (B4). */
+  --radius-sm: 0.5rem;
+  --radius-card: 0.75rem;
+  --shadow-raised: 0 22px 44px -6px rgb(46 35 24 / 0.7);
+  --shadow-overlay: 0 32px 64px -16px rgb(46 35 24 / 0.45);
+
+  /* Motion (A7, B6). */
+  --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-dot-pulse: dot-pulse 3.2s ease-in-out infinite;
+  --animate-pop-in: pop-in 200ms ease-out both;
+  --animate-bump: bump 300ms ease-out;
+  --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-slide-in-left: slide-in-left 600ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  --animate-slide-out-right: slide-out-right 600ms cubic-bezier(0.65, 0, 0.35, 1) both;
+
+  /* Recipe steps slide across their own column (owner, B6): forward = left to right. */
+  --ease-slide: cubic-bezier(0.65, 0, 0.35, 1);
+  --animate-step-in-left: step-in-left 500ms var(--ease-slide) backwards;
+  --animate-step-out-right: step-out-right 500ms var(--ease-slide) forwards;
+  --animate-step-in-right: step-in-right 500ms var(--ease-slide) backwards;
+  --animate-step-out-left: step-out-left 500ms var(--ease-slide) forwards;
+
+  @keyframes step-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+
+  @keyframes step-out-right {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes step-in-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes step-out-left {
+    to {
+      transform: translateX(-100%);
+    }
+  }
+
+  /* Featured coffee panels travel the full viewport width (owner request). */
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-100vw);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes slide-out-right {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(100vw);
+    }
+  }
+
+  @keyframes dot-pulse {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.35;
+      transform: scale(1.45);
+    }
+  }
+
+  /* Cart count badge: a quick pop when the count changes. */
+  @keyframes bump {
+    40% {
+      transform: scale(1.3);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+ * Fade-up on load (hero, already on screen). Inlined so each element can set
+ * its own `--reveal-delay`. `backwards` drops the transform once it ends, so no
+ * stacking context is left behind.
+ */
+@theme inline {
+  --animate-fade-up: fade-up 700ms var(--ease-reveal) var(--reveal-delay, 0ms) backwards;
+}
+
+/* Reduced-motion version of the fade-up: opacity only (A7). */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Accordion panels: animate height to "auto" by moving the grid row between 0fr and 1fr. */
+@utility rows-collapsed {
+  grid-template-rows: 0fr;
+}
+
+@utility rows-expanded {
+  grid-template-rows: 1fr;
+}
+
+/* Carousel layout: arrow | content | arrow (testimonials). */
+@utility grid-cols-carousel {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/*
+ * Browser autofill paints its own light fill and dark text over inputs. On the
+ * green newsletter field, keep our colors: an inset shadow covers the fill and
+ * the text stays milk. The long transition stops Chrome repainting the fill.
+ */
+@utility autofill-accent {
+  /* Separate rules: a browser that doesn't know one selector would drop a combined list. */
+  &:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-on-inverse);
+    caret-color: var(--color-on-inverse);
+    box-shadow: 0 0 0 100vmax var(--color-accent-strong) inset;
+    transition: background-color 600000s 0s;
+  }
+
+  &:autofill {
+    -webkit-text-fill-color: var(--color-on-inverse);
+    caret-color: var(--color-on-inverse);
+    box-shadow: 0 0 0 100vmax var(--color-accent-strong) inset;
+    transition: background-color 600000s 0s;
+  }
+}
+
+/* Same fix for the oat contact form fields: keep the oat fill and espresso text. */
+@utility autofill-oat {
+  &:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-ink-warm);
+    caret-color: var(--color-ink-warm);
+    box-shadow: 0 0 0 100vmax var(--color-background) inset;
+    transition: background-color 600000s 0s;
+  }
+
+  &:autofill {
+    -webkit-text-fill-color: var(--color-ink-warm);
+    caret-color: var(--color-ink-warm);
+    box-shadow: 0 0 0 100vmax var(--color-background) inset;
+    transition: background-color 600000s 0s;
+  }
+}
+
+/* Thin, on-brand scrollbar (selection cards). */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+@layer base {
+  :root {
+    --ring: var(--color-focus);
+  }
+
+  /* Dark and green surfaces switch the focus ring to milk (B6). */
+  [data-theme="inverse"] {
+    --ring: var(--color-focus-inverse);
+  }
+
+  /* Light cards placed on a dark surface (e.g. the globe popup). */
+  [data-theme="light"] {
+    --ring: var(--color-focus);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+    }
+  }
+
+  /*
+   * Fade-up on scroll (<Reveal>): 24px rise over 700ms, once (B6). Hidden only
+   * when scripts run, so the content still shows without JavaScript.
+   */
+  @media (scripting: enabled) {
+    [data-reveal] {
+      transition:
+        opacity 700ms var(--ease-reveal),
+        transform 700ms var(--ease-reveal);
+      transition-delay: var(--reveal-delay, 0ms);
+    }
+
+    [data-reveal="hidden"] {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  /* Stacked layouts on mobile: each block reveals on its own, so no stagger. */
+  @media (width < 40rem) {
+    [data-reveal] {
+      transition-delay: 0ms;
+    }
+
+    .animate-fade-up {
+      animation-delay: 0ms !important;
+    }
+  }
+
+  /* Reduced motion: keep the fade, drop the movement (A7). */
+  @media (prefers-reduced-motion: reduce) {
+    [data-reveal] {
+      transform: none !important;
+      transition-duration: 700ms !important;
+    }
+
+    .animate-fade-up {
+      animation-name: fade-in !important;
+      animation-duration: 700ms !important;
+    }
+  }
+}
+
+/* Open modal dialogs (cart, product) lock the page behind them; the gutter stops a layout jump. */
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }

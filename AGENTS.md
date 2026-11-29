@@ -1,3 +1,13 @@
+## Project context — read first
+
+Before doing anything in this repo (planning, coding, reviewing or writing content), read these documents:
+
+- [docs/PRD.md](docs/PRD.md) — what we're building, requirements, acceptance tests, milestones
+- [docs/Tech.md](docs/Tech.md) — architecture, stack and implementation decisions
+- [docs/UI-rules.md](docs/UI-rules.md) — design rules every page and component must follow
+
+Follow them. If a task conflicts with these documents, ask the user before deviating, and update the relevant document when a decision changes.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

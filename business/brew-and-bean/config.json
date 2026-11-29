@@ -1,0 +1,19 @@
+{
+  "currency": "USD",
+  "shop": {
+    "freeShippingThreshold": 45,
+    "maxQuantityPerLine": 10
+  },
+  "checkout": {
+    "allowedCountries": [
+      "US", "CA", "GB",
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"
+    ],
+    "shipping": {
+      "standard": { "label": "Standard shipping", "price": 6.95, "minBusinessDays": 3, "maxBusinessDays": 8 },
+      "express": { "label": "Express shipping", "price": 14.95, "minBusinessDays": 1, "maxBusinessDays": 4 }
+    },
+    "promoCode": { "code": "WELCOME10", "percentOff": 10 }
+  }
+}
