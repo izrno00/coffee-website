@@ -498,13 +498,15 @@ This is why the knowledge base must stay lean and replies short. C7 replaces the
 ### 8.3 Limiters (`lib/chat/limits/`, C5)
 
 - **Stores:** one `LimitStore` interface with two adapters.
-  - **Upstash** when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. It uses `@upstash/ratelimit` sliding windows (analytics off) and `INCR`/`INCRBYFLOAT` with TTLs.
+  - **Upstash** when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. It uses `@upstash/ratelimit` sliding windows (analytics off) and `INCR`/`INCRBYFLOAT` with `EXPIRE … NX`, so the TTL runs from the first write. The burst `retryAfter` is Upstash's window end plus 1 s, so a countdown never ends in a second refusal (C5).
   - **In-memory** otherwise: per instance, best effort, pruned.
-  - If Upstash errors, the request falls back to in-memory and a warning is logged. The Console cap is the backstop.
-- **Keys:** prefixed `bb:<BUSINESS_ID>:`. TTLs:
+  - If an Upstash call errors or takes over 2 s, that call falls back to in-memory and a warning is logged (at most once a minute). The Console cap is the backstop.
+  - Production without the Upstash variables logs an error and runs in memory (owner, C5).
+- **Keys:** prefixed `bb:<BUSINESS_ID>:`, the same in development and production (owner, C5). Dev and prod counters mix if they share a database. TTLs:
   - IP day and session: 24 h;
   - global day and spend day: 48 h;
   - spend month: 35 days.
+- **Speed:** the checks take two parallel round trips to the store: burst and the spend totals, then the three counters, judged in order with rollback.
 
 Checks run in this order, all before the model is called:
 
@@ -514,14 +516,14 @@ Checks run in this order, all before the model is called:
 | 2 | Session cookie | 24 h | issue a new one |
 | 3 | zod validation, message length 500, history 40 | `chat.*` | 400 |
 | 4 | Per-IP burst | 8 / minute | 429 `rate` + `retryAfter` |
-| 5 | Per-IP daily | 40 / day | 429 `rate` + `retryAfter` |
+| 5 | Per-IP daily | 40 / day | 429 `rate` + `retryAfter` + `period: "day"`: the `bot.messages.dailyLimit` notice with the Contact link |
 | 6 | Session cap | 20 visitor messages / session | 429 `session` |
-| 7 | Global daily | 150 / day | 429 `rate` |
+| 7 | Global daily | 150 / day | quick answers mode (`limit/budget` until C6; owner, C5) |
 | 8 | Spend guard | $0.50 / day, $4.50 / month | quick answers mode |
 
-- **Counting:** a message counts toward the session and IP-day limits when the server accepts the turn. A turn that errors before any text was streamed gives the session count back, so Retry is fair.
+- **Counting:** a message counts toward the session and IP-day limits when the server accepts the turn, also when it then runs in quick answers mode. The global count is for model turns only. A turn that errors before any text was streamed gives its session, IP-day and global counts back, so Retry is fair (owner, C5).
 - **IP:** first entry of `x-forwarded-for`, or `x-real-ip`. It is **hashed** (`HMAC(CHAT_SESSION_SECRET, ip)`, 16 hex characters) before any use. Raw IPs are never stored or logged.
-- **Eval bypass:** in development only, `x-eval-key: $EVAL_SECRET` skips checks 4 to 7, so the eval script isn't throttled. The spend guard still counts.
+- **Eval bypass:** in development only, `x-eval-key: $EVAL_SECRET` skips checks 4 to 7, so the eval script isn't throttled. Its spend is still counted, but the spend guard never blocks it (owner, C5).
 
 ### 8.4 Session cookie (`lib/chat/session.ts`, C5)
 
@@ -535,18 +537,22 @@ Checks run in this order, all before the model is called:
 
 - **Client:** `instrumentation-client.ts` calls `initBotId({ protect: [{ path: "/api/chat", method: "POST" }] })` from `botid/client/core`.
 - **Server:** the route calls `checkBotId()` from `botid/server` first. A bot gets `403 { reason: "verify" }`, and the widget shows `bot.messages.verifyFailed`.
-- **Locally** it always passes. On Vercel no config wrapper is needed. Real verification can only be checked after deploy.
+- **Locally** (`next dev`) it always passes. On Vercel no config wrapper is needed (Vercel docs, 2026-06; the package README still shows `withBotId`). Real verification can only be checked after deploy.
+- If `checkBotId()` itself throws (not a bot verdict), the request goes on to the limits and a warning is logged (C5).
 - BotID also blocks scripted requests (`curl`, the eval script) in production, so evals run against the local dev server.
+- A production build run locally (`next start`) can't use the widget: the BotID client holds `/api/chat` requests waiting for a challenge only Vercel serves. Test the widget with `next dev` or on Vercel.
 
 ### 8.6 Logging (`lib/chat/log.ts`, C5)
 
-One JSON line per turn via `console.info`, written inside `after()` so it never delays the response:
+One JSON line per request via `console.info`, written inside `after()` so it never delays the response. The spend is recorded there too. Refused requests get a line with the `limit` that refused them (`verify`, `rate`, `daily`, `session`, `global`, `spend`, `budget`, `unavailable`). A real turn from C5:
 
 ```json
-{ "evt": "chat_turn", "mode": "ai", "iterations": 2, "tools": ["show_products"], "stopReason": "end_turn",
-  "ttftMs": 1240, "totalMs": 3810, "usage": { "input": 412, "output": 236, "cacheRead": 10950, "cacheWrite": 0 },
-  "costUsd": 0.0042, "limit": null, "errorClass": null, "session": "3f9a…", "ip": "b71c…" }
+{ "evt": "chat_turn", "mode": "ai", "status": 200, "iterations": 2, "tools": ["show_products"], "stopReason": "end_turn",
+  "ttftMs": 5248, "totalMs": 5250, "usage": { "input": 370, "output": 283, "cacheRead": 27722, "cacheWrite": 0 },
+  "costUsd": 0.006342, "limit": null, "errorClass": null, "store": "upstash", "session": "6a62bd6b801f5cbd", "ip": "934e8bda8da3ec69" }
 ```
+
+`store` says which limit store answered (`upstash+memory` after a fallback). `errorClass` is a class name only, never an error message.
 
 **Never** message text, names, emails or cart contents (owner, 2026-11-29). In development, the raw `usage` of every model call is also printed to check caching and cost.
 

@@ -46,7 +46,7 @@ const settings = (cart: ReturnType<typeof fakeCart>) => ({
   maxMessageChars: 500,
   maxUserMessagesPerSession: 20,
   requestTimeoutMs: 30_000,
-  messages: { error: "Oops", rateLimited: "{retryAfter}", sessionCap: "cap", budget: "budget", verifyFailed: "verify" },
+  messages: { error: "Oops", rateLimited: "{retryAfter}", sessionCap: "cap", budget: "budget", verifyFailed: "verify", dailyLimit: "daily {retryAfter}" },
   cart: cart.ops,
 });
 

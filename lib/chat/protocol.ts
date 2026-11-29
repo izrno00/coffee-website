@@ -68,7 +68,9 @@ export type CartLine = z.infer<typeof lineSchema>;
 /** JSON bodies for failures before the stream starts (Tech.md 7.3). */
 export type ChatErrorBody =
   | { error: "invalid" | "too_long" }
-  | { reason: "rate" | "session"; retryAfter?: number }
+  /** period "day": the per-IP daily limit, shown with its own copy (C5). */
+  | { reason: "rate"; retryAfter?: number; period?: "day" }
+  | { reason: "session" }
   | { reason: "verify" };
 
 // ---------------------------------------------------------------------------

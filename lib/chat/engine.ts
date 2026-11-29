@@ -2,6 +2,7 @@ import "server-only";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { getConfig } from "@/lib/business/config";
+import { costOf } from "./budget";
 import { renderContext, resolveContext } from "./context";
 import { DashFilter, removeEmDashes } from "./dashes";
 import { FollowupSplitter } from "./followups";
@@ -57,18 +58,6 @@ export type RunTurnOptions = {
 };
 
 const isDev = process.env.NODE_ENV !== "production";
-
-/** Estimated cost from `chat.pricing` (USD per million tokens). */
-export function costOf(usage: Omit<TurnUsage, "costUsd" | "calls">): number {
-  const price = getConfig().chat.pricing;
-  const cost =
-    (usage.inputTokens * price.inputPerMTok +
-      usage.outputTokens * price.outputPerMTok +
-      usage.cacheWriteTokens * price.cacheWritePerMTok +
-      usage.cacheReadTokens * price.cacheReadPerMTok) /
-    1_000_000;
-  return Math.round(cost * 1_000_000) / 1_000_000;
-}
 
 export async function runTurn(options: RunTurnOptions): Promise<TurnSummary> {
   const { emit, signal } = options;
@@ -172,7 +161,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnSummary> {
     }
     return summary;
   } finally {
-    summary.usage.costUsd = costOf(summary.usage);
+    summary.usage.costUsd = costOf(summary.usage, chat.pricing);
     options.onSummary?.(summary);
   }
 }

@@ -24,6 +24,7 @@ export type ClientSettings = {
     sessionCap: string;
     budget: string;
     verifyFailed: string;
+    dailyLimit: string;
   };
   /** The visitor's cart, for Mila's `cart_add` events (C4). */
   cart: CartOps;
@@ -129,7 +130,10 @@ async function handleHttpError(id: string, response: Response, s: ClientSettings
 
   if (response.status === 429 && reason === "rate") {
     const seconds = Number(body.retryAfter ?? response.headers.get("Retry-After") ?? 60) || 60;
-    fail(id, "rate", s.messages.rateLimited.replace("{retryAfter}", formatWait(seconds)), {
+    // The per-IP daily limit has its own copy and the Contact link (C5); both pause sending with a countdown.
+    const daily = "period" in body && body.period === "day";
+    const template = daily ? s.messages.dailyLimit : s.messages.rateLimited;
+    fail(id, daily ? "daily" : "rate", template.replace("{retryAfter}", formatWait(seconds)), {
       limit: { reason: "rate", until: Date.now() + seconds * 1000 },
     });
   } else if (response.status === 429 && reason === "session") {

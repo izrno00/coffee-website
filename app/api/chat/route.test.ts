@@ -7,7 +7,16 @@ import { readNdjson, type ChatEvent } from "@/lib/chat/protocol";
 const runTurn = vi.fn<(options: RunTurnOptions) => Promise<unknown>>();
 vi.mock("@/lib/chat/engine", () => ({ runTurn: (options: RunTurnOptions) => runTurn(options) }));
 
+// BotID's verdict and `after()` callbacks, under the test's control. No Upstash env here, so limits use memory.
+const hoisted = vi.hoisted(() => ({ verdict: { isBot: false }, afterTasks: [] as Promise<unknown>[] }));
+vi.mock("botid/server", () => ({ checkBotId: async () => hoisted.verdict }));
+vi.mock("next/server", () => ({
+  after: (task: () => unknown) => hoisted.afterTasks.push(Promise.resolve().then(task)),
+}));
+
 const { POST } = await import("./route");
+
+const SECRET = "route-test-secret";
 
 const summary = {
   calls: 1,
@@ -17,17 +26,32 @@ const summary = {
   usage: { calls: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 },
 };
 
-let ip = 0;
-const post = (body: unknown, signal?: AbortSignal) =>
+let ipCounter = 0;
+type PostOptions = { ip?: string; cookie?: string; headers?: Record<string, string> };
+const post = (body: unknown, options: PostOptions = {}) =>
   POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
-      // A fresh IP per request keeps the burst limiter out of the way.
-      headers: { "Content-Type": "application/json", "x-forwarded-for": `198.51.100.${ip++}` },
+      headers: {
+        "Content-Type": "application/json",
+        // A fresh IP per request keeps the burst limiter out of the way unless a test picks one.
+        "x-forwarded-for": options.ip ?? `198.51.100.${ipCounter++}`,
+        ...(options.cookie ? { cookie: options.cookie } : {}),
+        ...options.headers,
+      },
       body: JSON.stringify(body),
-      signal,
     }),
   );
+
+/** `bb_chat_sid=…` from a response, ready to send back. */
+const cookieOf = (response: Response) => response.headers.get("set-cookie")?.split(";")[0];
+
+/** Runs the `after()` callbacks (spend and the log line) and returns the log lines written. */
+async function flushAfter() {
+  await Promise.all(hoisted.afterTasks.splice(0));
+  const info = vi.mocked(console.info);
+  return info.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith('{"evt":"chat_turn"'));
+}
 
 const valid = { messages: [{ role: "user", text: "hi" }], context: { path: "/", cart: [] } };
 
@@ -40,7 +64,10 @@ async function events(response: Response) {
 const terminal = (list: ChatEvent[]) => list.filter((event) => ["done", "error", "limit"].includes(event.type));
 
 beforeEach(() => {
+  hoisted.verdict = { isBot: false };
+  hoisted.afterTasks.length = 0;
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.stubEnv("CHAT_SESSION_SECRET", SECRET);
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -109,5 +136,157 @@ describe("POST /api/chat", () => {
     expect(tooLong.status).toBe(400);
     expect(await tooLong.json()).toEqual({ error: "too_long" });
     expect(runTurn).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/chat: protection (C5)", () => {
+  const ok = () =>
+    runTurn.mockImplementation(async ({ emit }) => {
+      emit({ type: "text", delta: "Hi!" });
+      return summary;
+    });
+
+  it("1: refuses a bot with 403 verify before anything else", async () => {
+    hoisted.verdict = { isBot: true };
+    const response = await post(valid);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ reason: "verify" });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(runTurn).not.toHaveBeenCalled();
+  });
+
+  it("2: issues a signed session cookie before streaming, keeps a valid one, replaces a tampered one", async () => {
+    ok();
+    const first = await post(valid);
+    const setCookie = first.headers.get("set-cookie")!;
+    expect(setCookie).toMatch(/^bb_chat_sid=[0-9a-f-]{36}\.[\w-]+; Path=\/api\/chat; Max-Age=86400; HttpOnly; SameSite=Lax$/);
+    await events(first);
+
+    const again = await post(valid, { cookie: cookieOf(first) });
+    expect(again.headers.get("set-cookie")).toBeNull();
+    await events(again);
+
+    const tampered = await post(valid, { cookie: `${cookieOf(first)}x` });
+    expect(cookieOf(tampered)).toMatch(/^bb_chat_sid=/);
+    expect(cookieOf(tampered)).not.toBe(cookieOf(first));
+    await events(tampered);
+  });
+
+  it("6: the session cap holds across Start over (a fresh history) and new IPs, until the cookie changes", async () => {
+    ok();
+    const first = await post(valid);
+    const cookie = cookieOf(first)!;
+    await events(first);
+    for (let sent = 1; sent < 20; sent++) await events(await post(valid, { cookie }));
+
+    // Message 21 with the same cookie but a one-message history, as after "Start over" or in a new tab.
+    const capped = await post(valid, { cookie });
+    expect(capped.status).toBe(429);
+    expect(await capped.json()).toEqual({ reason: "session" });
+
+    // Cleared cookies: a new session.
+    const fresh = await post(valid);
+    expect(fresh.status).toBe(200);
+    await events(fresh);
+  });
+
+  it("4: rapid-fire messages from one IP hit the burst limit with retryAfter", async () => {
+    ok();
+    const ip = "203.0.113.50";
+    for (let i = 0; i < 8; i++) await events(await post(valid, { ip }));
+    const limited = await post(valid, { ip });
+    expect(limited.status).toBe(429);
+    const body = await limited.json();
+    expect(body).toMatchObject({ reason: "rate" });
+    expect(body.retryAfter).toBeGreaterThan(0);
+    expect(limited.headers.get("retry-after")).toBe(String(body.retryAfter));
+  });
+
+  it("gives the counts back when a turn fails before any text, so Retry is fair", async () => {
+    runTurn.mockRejectedValue(new Anthropic.APIConnectionError({ message: "socket hang up" }));
+    const first = await post(valid);
+    const cookie = cookieOf(first)!;
+    await events(first);
+    for (let i = 0; i < 25; i++) {
+      const response = await post(valid, { cookie });
+      expect(response.status).toBe(200); // never capped: each failed turn gave its count back
+      await events(response);
+    }
+  });
+
+  it("8: the spend guard stops model calls once the day's total is reached", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2031-03-03T10:00:00Z")); // a day no other test spends on
+    try {
+      runTurn.mockImplementation(async ({ emit }) => {
+        emit({ type: "text", delta: "Hi!" });
+        return { ...summary, usage: { ...summary.usage, costUsd: 0.6 } };
+      });
+      await events(await post(valid));
+      await flushAfter(); // the spend is recorded after the response
+      runTurn.mockClear();
+
+      const list = await events(await post(valid));
+      expect(runTurn).not.toHaveBeenCalled();
+      expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes one metadata log line per turn: no message text, no raw IP", async () => {
+    runTurn.mockImplementation(async ({ emit }) => {
+      emit({ type: "text", delta: "Our Ethiopia is lovely." });
+      return { ...summary, tools: ["show_products"], usage: { ...summary.usage, costUsd: 0.0042 } };
+    });
+    const secret = "my email is visitor@example.com, ship to 1 Main St";
+    await events(await post({ ...valid, messages: [{ role: "user", text: secret }] }, { ip: "203.0.113.77" }));
+    const [line] = await flushAfter();
+    const entry = JSON.parse(line);
+    expect(entry).toMatchObject({
+      evt: "chat_turn",
+      mode: "ai",
+      status: 200,
+      iterations: 1,
+      tools: ["show_products"],
+      costUsd: 0.0042,
+      limit: null,
+      store: "memory",
+    });
+    expect(entry.ip).toMatch(/^[0-9a-f]{16}$/);
+    expect(entry.session).toMatch(/^[0-9a-f]{16}$/);
+    expect(line).not.toContain("example.com");
+    expect(line).not.toContain("Ethiopia");
+    expect(line).not.toContain("203.0.113.77");
+  });
+
+  it("logs refusals too, with the limit that refused", async () => {
+    hoisted.verdict = { isBot: true };
+    await post(valid);
+    const [line] = await flushAfter();
+    expect(JSON.parse(line)).toMatchObject({ status: 403, limit: "verify", mode: null });
+  });
+
+  it("eval key (development only) skips the rate limits", async () => {
+    ok();
+    vi.stubEnv("EVAL_SECRET", "eval-key");
+    const ip = "203.0.113.60";
+    for (let i = 0; i < 10; i++) {
+      const response = await post(valid, { ip, headers: { "x-eval-key": "eval-key" } });
+      expect(response.status).toBe(200);
+      await events(response);
+    }
+    // The eval requests weren't counted, and a wrong key gets no bypass: the usual 8 a minute, then 429.
+    const wrongKey = () => post(valid, { ip, headers: { "x-eval-key": "nope" } });
+    for (let i = 0; i < 8; i++) expect((await wrongKey()).status).toBe(200);
+    expect((await wrongKey()).status).toBe(429);
+  });
+
+  it("production without CHAT_SESSION_SECRET makes no model call", async () => {
+    vi.stubEnv("CHAT_SESSION_SECRET", "");
+    vi.stubEnv("NODE_ENV", "production");
+    const list = await events(await post(valid));
+    expect(runTurn).not.toHaveBeenCalled();
+    expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
   });
 });

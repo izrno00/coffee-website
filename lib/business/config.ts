@@ -6,6 +6,8 @@ import { z } from "zod";
 import { LEAD_TYPES, leadTypeSchema } from "./schema";
 
 const BUSINESS_ID = process.env.BUSINESS_ID ?? "brew-and-bean";
+/** The active business folder name; also prefixes the chat limit keys (Tech.md 8.3). */
+export const getBusinessId = () => BUSINESS_ID;
 const CONFIG_FILE = path.join(process.cwd(), "business", BUSINESS_ID, "config.json");
 
 /**
@@ -71,6 +73,8 @@ const configSchema = z
         /** The AI is out of budget for now (C3; C6 mostly replaces this with quick answers mode). */
         budget: text,
         verifyFailed: text,
+        /** The per-IP daily limit (C5). "{retryAfter}" as in `rateLimited`. */
+        dailyLimit: text.includes("{retryAfter}", { message: 'Must contain "{retryAfter}".' }),
         refusal: text,
         fallbackIntro: text,
       }),

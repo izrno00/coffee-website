@@ -18,7 +18,8 @@ export const BUDGET_PAUSE_MS = 10 * 60_000;
 export type Mode = "ai" | "fallback";
 
 /** Why a notice shows in Mila's message. "offline" is live state and is shown in the composer. */
-export type NoticeKind = "error" | "rate" | "session" | "budget" | "verify";
+/** "daily": the per-IP daily limit (C5), a rate limit with the Contact link. */
+export type NoticeKind = "error" | "rate" | "daily" | "session" | "budget" | "verify";
 
 export type Part =
   | { type: "text"; text: string }

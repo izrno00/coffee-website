@@ -37,6 +37,7 @@
       "sessionCap": "We've reached the chat limit for today. The team is happy to help with anything else through the Contact page.",
       "budget": "I'm taking a short break right now. The team is happy to help through the Contact page.",
       "verifyFailed": "We couldn't verify your browser. Please reload the page, or reach us through the Contact page.",
+      "dailyLimit": "You've sent a lot of messages today. Please try again {retryAfter}, or reach the team through the Contact page.",
       "refusal": "Sorry, I can't help with that one. Is there anything coffee-related I can do for you?",
       "fallbackIntro": "I'm in quick answers mode right now, so my replies are a bit simpler than usual. Pick a topic below or ask a short question."
     },

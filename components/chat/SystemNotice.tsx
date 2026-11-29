@@ -20,7 +20,7 @@ type SystemNoticeProps = {
  * Reload, and offline.
  */
 export function SystemNotice({ kind, text, ui, onRetry, onInternalLink }: SystemNoticeProps) {
-  const contact = kind === "session" || kind === "budget" || kind === "verify";
+  const contact = kind === "session" || kind === "daily" || kind === "budget" || kind === "verify";
   return (
     <div className="rounded-card rounded-tl-sm border border-border bg-surface px-4 py-3 text-small text-ink-warm">
       <p className="flex items-start gap-2">

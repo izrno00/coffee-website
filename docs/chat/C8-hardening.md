@@ -61,6 +61,7 @@ Each one must end in a clear state, with a working composer or a stated reason:
   - Vercel project and domain;
   - env vars: `ANTHROPIC_API_KEY` (a production key in a workspace with the **$5/month** cap), `CHAT_SESSION_SECRET`, Upstash (Vercel Marketplace integration), `STRIPE_*`, `NEXT_PUBLIC_SITE_URL`, `BUSINESS_ID`;
   - BotID works without a config wrapper on Vercel; Deep Analysis is optional on paid plans;
+  - from C5: a local `next start` can't use the widget (BotID waits for Vercel), so test with `next dev` or on Vercel. Use a separate Upstash database for production, because keys are the same in every environment. Production without Upstash runs on per-instance memory limits only;
   - after deploy: run the scenarios on the live URL and check one log line.
 - **Demo script** for the 60-second demo: which questions to ask, in which order, to show recommendation, cart help, lead capture and a refusal.
 
