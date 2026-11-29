@@ -306,7 +306,7 @@ render ordered parts; on Send: lib/leads.ts (demo mode)
 
 ### 7.3 Streaming protocol (`lib/chat/protocol.ts`, NDJSON)
 
-`Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`, `X-Accel-Buffering: no`. One JSON object per line:
+`Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store, no-transform`, `X-Accel-Buffering: no`. `no-transform` keeps Next's gzip compression (and proxies) off the stream: without it the text deltas arrived in one burst at the end of the turn (measured in C2). One JSON object per line:
 
 | Event | Payload | UI effect |
 |---|---|---|
@@ -403,7 +403,7 @@ render ordered parts; on Send: lib/leads.ts (demo mode)
 
 - **Context** (owner, 2026-11-29: page and cart awareness):
   - The server validates `path` against known routes (unknown text is never echoed) and the cart lines against the catalogue (quantities 1 to 10). It re-prices the cart with `lib/pricing.ts`.
-  - It renders a short text, for example "Page: product page for Tamale (tamale). Cart: 2 × Tamale ($42.00). Subtotal $42.00, $3.00 away from free standard shipping."
+  - It renders short plain statements about the visitor, prefixed "Website context:", for example "Website context: The visitor is on the product page for Tamale (tamale). Their cart has 2 × Tamale ($42.00). Subtotal $42.00, $3.00 away from free standard shipping." (C2: a bare "Page: … Cart: …" list was sometimes treated as unverified, so the prompt also says this message is how Mila sees the page and cart.)
   - This goes in as `{ role: "system", content }` **directly after the latest user message**. Sonnet 5.5 supports mid-conversation system messages; they carry operator authority and keep the cached prefix.
 - **History:**
   - Keep the last `chat.historyLimit` (40) items, drop leading assistant items, merge same-role neighbors.

@@ -23,7 +23,7 @@
 | # | Milestone | Brief | Needs | Status | Owner sign-off |
 |---|---|---|---|---|---|
 | C1 | Knowledge base and business config | [C1-knowledge.md](chat/C1-knowledge.md) | none | Done | 2026-11-29 |
-| C2 | Chat engine (API, no UI) | [C2-engine.md](chat/C2-engine.md) | C1 | Not started | |
+| C2 | Chat engine (API, no UI) | [C2-engine.md](chat/C2-engine.md) | C1 | Done | 2026-11-29 |
 | C3 | Widget shell and conversation | [C3-widget.md](chat/C3-widget.md) | C2 | Not started | |
 | C4 | Rich messages and actions | [C4-rich-messages.md](chat/C4-rich-messages.md) | C3 | Not started | |
 | C5 | Protection, limits and logging | [C5-protection.md](chat/C5-protection.md) | C4 | Not started | |
@@ -112,7 +112,7 @@ cart chip, lead card, follow-up chips
 | Package | Milestone | Why |
 |---|---|---|
 | `@anthropic-ai/sdk` | C2 | The only allowed way to call Claude (Tech 1.3) |
-| `vitest` (dev) | C2 | Unit tests for the parts that must stay deterministic: prompt, protocol, tools, store, limiter, fallback |
+| `vitest` (dev) | C2 | Unit tests for the parts that must stay deterministic: prompt, protocol, tools, store, limiter, fallback. Version 4.1: Vitest 5 needs `@types/node` 22 or later and the project pins 20 |
 | `@upstash/redis`, `@upstash/ratelimit` | C5 | Rate limits, the session cap and the spend guard shared across serverless instances |
 | `botid` | C5 | Vercel BotID: blocks scripted abuse of `/api/chat` |
 
@@ -126,6 +126,9 @@ Newest first.
 
 | Date | Decision | Source |
 |---|---|---|
+| 2026-11-29 | **C2 sign-off:** when a visitor asks for something we don't offer, Mila says so and also offers to pass the request to the team (name and email), as PRD 9 scenario 4 expects. Prompt rule 2 | Owner, C2 review |
+| 2026-11-29 | **C2 build choices (owner Q&A before C2):**<br>• C1 approved and committed before C2 started.<br>• C2 test runs: up to $1 without asking again; the key is treated as the $5-capped one.<br>• The owner reviews the prompt at the end, with the transcripts.<br>• Em dashes are also replaced in the stream (a comma, or removed at the start of a line); en dashes in ranges stay.<br>• Health: Mila says she isn't qualified in her own words, not a fixed sentence.<br>• No text links for coffees shown as cards; link a coffee only when it has no card.<br>• Shipping without a country: prices right away, then ask the country for a delivery time.<br>• `done` carries usage on every development request (never in production).<br>• If time to first text misses 2 s, report it and tune in C7.<br>• The burst limiter stays on in development; `scripts/chat.mjs` waits and retries once | Owner, C2 Q1 to Q12 |
+| 2026-11-29 | **C2 findings (approved with C2):**<br>• The stream response sends `Cache-Control: no-store, no-transform`, because Next's gzip held all text deltas until the end of the turn.<br>• The context message starts with "Website context:" and reads as plain statements, and the prompt says it is how Mila sees the page and cart (she sometimes called a bare "Page: … Cart: …" list unverified).<br>• After a tool result, the API returns Mila's reply text in one burst (measured with and without fallbacks), so for tool turns the first text comes 3 to 6 s after sending; cards come earlier. Left for C7 | Claude, C2 |
 | 2026-11-29 | **Technical choices from the Claude API reference:**<br>• The visitor context goes in a mid-conversation system message, which keeps the cache prefix.<br>• Mila calls her tools first, because between-tool text can come back as empty thinking blocks.<br>• Follow-ups come from a trailing tag, not a tool.<br>• History is text only, which the preserved-thinking check allows.<br>• `max_tokens` is 2048, because thinking counts toward it.<br>• `eager_input_streaming` stays off: tool inputs are tiny, and strict validation stays on | Claude, approved with the plan |
 | 2026-11-29 | **Roadmap:** its own doc plus one brief per milestone, with an owner review after each. The website was committed and pushed first | Owner Q1 to Q3 |
 | 2026-11-29 | **Content:** Claude drafts all store facts for review. The Daniel Hayes testimonial is rewritten and the 2021 subscription launch is dropped from the store facts. `/shipping` and `/privacy` are built in C1 | Owner Q4 to Q6 |
