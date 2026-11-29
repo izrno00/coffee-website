@@ -19,7 +19,8 @@ const REVIEWS: Testimonial[] = [
   },
   {
     id: "daniel-hayes",
-    quote: "The only subscription I've never thought of canceling.",
+    // No subscriptions (owner, 2026-11-29): option A of three, pending the owner's pick in C1.
+    quote: "The only coffee I reorder before the bag runs out.",
     name: "Daniel Hayes",
     photo: "/testimonials/daniel-hayes.png",
   },

@@ -47,10 +47,34 @@ export const productFrontmatterSchema = z.object({
 
 export type Roast = z.infer<typeof roastSchema>;
 export type BrewMethod = z.infer<typeof brewMethodSchema>;
-export type Product = z.infer<typeof productFrontmatterSchema> & {
-  /** Markdown body: story, who it suits, milk note. */
-  body: string;
+
+/** The four lines of a product file body (Tech.md 4.3). Every line is required. */
+export type ProductDetails = {
+  story: string;
+  suits: string;
+  notFor: string;
+  withMilk: string;
 };
+
+export type Product = z.infer<typeof productFrontmatterSchema> & {
+  details: ProductDetails;
+};
+
+/**
+ * Lead types (PRD 4.5). `config.json` must list each one exactly once with
+ * its label, and `lib/leads.ts` takes its `LeadType` from here.
+ */
+export const LEAD_TYPES = [
+  "wholesale",
+  "custom-or-gift",
+  "callback",
+  "unanswered-question",
+  "other",
+] as const;
+
+export const leadTypeSchema = z.enum(LEAD_TYPES);
+
+export type LeadType = z.infer<typeof leadTypeSchema>;
 
 /** The product fields the browser needs for the cart (passed down from the layout). */
 export type CartProduct = Pick<

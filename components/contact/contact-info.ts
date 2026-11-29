@@ -1,13 +1,14 @@
 import type { LeadType } from "@/lib/leads";
 
 /**
- * Contact facts for /contact. They move into `business/<id>/config.json`
- * (`business.contact`, Tech.md 4.2) when the config is written in M2.
+ * Contact facts for /contact, read from `config.business` by the page (a
+ * server component) and passed down as props (Tech.md 4.1).
  */
-export const CONTACT = {
-  businessName: "Brew & Bean",
-  email: "hello@brewandbean.example",
-  responseTime: "within 1 business day",
+export type ContactInfo = {
+  businessName: string;
+  email: string;
+  /** Reads after "We reply …", for example "within 1 business day". */
+  responseTime: string;
 };
 
 export type ContactTopic = { value: string; label: string; leadType: LeadType };

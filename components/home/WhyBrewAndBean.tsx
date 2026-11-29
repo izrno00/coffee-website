@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Container } from "@/components/layout/Container";
 import { BeanSelectionIcon, PackagingIcon, RareOriginIcon } from "@/components/ui/feature-icons";
 import { Reveal } from "@/components/ui/Reveal";
+import { getConfig } from "@/lib/business/config";
 
 type Feature = { title: string; text: string; icon: ReactNode };
 
@@ -28,14 +29,15 @@ const FEATURES: Feature[] = [
 /** Stagger between the intro and each feature, left to right. */
 const STAGGER_MS = 120;
 
-/** Homepage section 3 (Figma node 24:71): three reasons to choose Brew & Bean. */
+/** Homepage section 3 (Figma node 24:71): three reasons to choose us. */
 export function WhyBrewAndBean() {
+  const { name } = getConfig().business;
   return (
     <section aria-labelledby="why-title" className="bg-surface py-16 sm:py-20 lg:py-section">
       <Container>
         {/* The design's title box is 792px; the English title needs ~870px to stay on one line. */}
         <Reveal className="text-center">
-          <p className="text-eyebrow font-medium uppercase">Why Brew &amp; Bean</p>
+          <p className="text-eyebrow font-medium uppercase">Why {name}</p>
           <h2 id="why-title" className="mt-2 text-h2-compact font-semibold text-balance sm:text-h2">
             Experience what makes our coffee unique
           </h2>

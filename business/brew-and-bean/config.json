@@ -1,5 +1,48 @@
 {
+  "business": {
+    "name": "Brew & Bean",
+    "tagline": "Small-batch specialty coffee",
+    "description": "Freshly roasted single-origin coffee from twelve countries, shipped to the US, Canada, UK and EU.",
+    "location": "Portland, Oregon, USA",
+    "contact": {
+      "email": "hello@brewandbean.example",
+      "responseTime": "within 1 business day"
+    }
+  },
   "currency": "USD",
+  "bot": {
+    "name": "Mila",
+    "avatar": "/brand/mila.svg",
+    "status": {
+      "ai": "Usually replies instantly",
+      "fallback": "Quick answers mode"
+    },
+    "greetings": {
+      "default": "Hi, I'm Mila! Need help finding your next favorite coffee?",
+      "shop": "Not sure which one to pick? I can help you choose.",
+      "product": "Questions about {product}? Just ask me."
+    },
+    "welcome": "Hi, I'm Mila from the Brew & Bean team 👋 I can help you pick a coffee, fix your brew or check shipping. What can I do for you?",
+    "starters": [
+      "Help me choose a coffee",
+      "Shipping info",
+      "How do I brew with a French press?",
+      "Do you sell wholesale?"
+    ],
+    "footnote": "Mila is an AI assistant. She can make mistakes.",
+    "messages": {
+      "error": "Something went wrong, please try again.",
+      "offline": "You seem to be offline. Check your connection and try again.",
+      "rateLimited": "That's a lot of questions in a short time. Please try again {retryAfter}.",
+      "sessionCap": "We've reached the chat limit for today. The team is happy to help with anything else through the Contact page.",
+      "verifyFailed": "We couldn't verify your browser. Please reload the page, or reach us through the Contact page.",
+      "refusal": "Sorry, I can't help with that one. Is there anything coffee-related I can do for you?",
+      "fallbackIntro": "I'm in quick answers mode right now, so my replies are a bit simpler than usual. Pick a topic below or ask a short question."
+    }
+  },
+  "theme": {
+    "botAccent": "#45643D"
+  },
   "shop": {
     "freeShippingThreshold": 45,
     "maxQuantityPerLine": 10
@@ -14,6 +57,43 @@
       "standard": { "label": "Standard shipping", "price": 6.95, "minBusinessDays": 3, "maxBusinessDays": 8 },
       "express": { "label": "Express shipping", "price": 14.95, "minBusinessDays": 1, "maxBusinessDays": 4 }
     },
+    "deliveryEstimates": {
+      "US": { "standard": [3, 5], "express": [1, 2] },
+      "CA": { "standard": [5, 7], "express": [2, 3] },
+      "GB": { "standard": [5, 8], "express": [2, 4] },
+      "EU": { "standard": [6, 8], "express": [3, 4] }
+    },
     "promoCode": { "code": "WELCOME10", "percentOff": 10 }
+  },
+  "policies": {
+    "roastDays": ["Monday", "Thursday"],
+    "orderCutoff": "12:00 noon Pacific Time the day before a roast day",
+    "returnWindowDays": 30,
+    "damagedReportDays": 14,
+    "wholesaleMinimumKg": 5
+  },
+  "chat": {
+    "model": "claude-sonnet-5-5",
+    "effort": "low",
+    "maxTokens": 2048,
+    "maxToolIterations": 3,
+    "maxMessageChars": 500,
+    "maxUserMessagesPerSession": 20,
+    "historyLimit": 40,
+    "greetingDelayMs": 5000,
+    "persistenceHours": 24,
+    "requestTimeoutMs": 30000,
+    "limits": { "ipBurstPerMinute": 8, "ipPerDay": 40, "globalPerDay": 150 },
+    "budget": { "dailyUsd": 0.5, "monthlyUsd": 4.5 },
+    "pricing": { "inputPerMTok": 2, "outputPerMTok": 10, "cacheWritePerMTok": 2.5, "cacheReadPerMTok": 0.1 }
+  },
+  "leads": {
+    "types": [
+      { "id": "wholesale", "label": "Wholesale" },
+      { "id": "custom-or-gift", "label": "Custom or gift order" },
+      { "id": "callback", "label": "Callback request" },
+      { "id": "unanswered-question", "label": "Question for the team" },
+      { "id": "other", "label": "Other" }
+    ]
   }
 }

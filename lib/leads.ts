@@ -1,10 +1,12 @@
 // Browser-side lead delivery through Web3Forms (Tech.md 9.1), shared by the
 // Contact form and, later, Mila's lead confirmation card.
 
+import type { LeadType } from "@/lib/business/schema";
+
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Lead types from the business config (Tech.md 4.2). */
-export type LeadType = "wholesale" | "custom-or-gift" | "callback" | "unanswered-question" | "other";
+export type { LeadType };
 
 export type Lead = {
   businessName: string;

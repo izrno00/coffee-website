@@ -4,10 +4,38 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { z } from "zod";
-import { productFrontmatterSchema, type Product } from "./schema";
+import { productFrontmatterSchema, type Product, type ProductDetails } from "./schema";
 
 const BUSINESS_ID = process.env.BUSINESS_ID ?? "brew-and-bean";
 const PRODUCTS_DIR = path.join(process.cwd(), "business", BUSINESS_ID, "products");
+
+/** Body line labels, in file order (Tech.md 4.3). */
+const DETAIL_LINES: { key: keyof ProductDetails; label: string }[] = [
+  { key: "story", label: "Story" },
+  { key: "suits", label: "Suits" },
+  { key: "notFor", label: "Not for" },
+  { key: "withMilk", label: "With milk" },
+];
+
+/** Reads the four "**Label:** text" lines. A missing or empty line throws. */
+function parseDetails(body: string, file: string): ProductDetails {
+  const lines = body.split("\n").map((line) => line.trim());
+  const details = {} as ProductDetails;
+
+  for (const { key, label } of DETAIL_LINES) {
+    const prefix = `**${label}:**`;
+    const line = lines.find((item) => item.startsWith(prefix));
+    const value = line?.slice(prefix.length).trim();
+    if (!value) {
+      throw new Error(
+        `Product file ${BUSINESS_ID}/products/${file} needs a "${prefix} …" line in its body.`,
+      );
+    }
+    details[key] = value;
+  }
+
+  return details;
+}
 
 let cache: Product[] | undefined;
 
@@ -39,7 +67,7 @@ export function getProducts(): Product[] {
       );
     }
 
-    return { ...parsed.data, body: content.trim() };
+    return { ...parsed.data, details: parseDetails(content, file) };
   });
 
   cache = products.sort((a, b) => a.order - b.order);

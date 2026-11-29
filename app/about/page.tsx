@@ -6,7 +6,7 @@ import { AboutStory } from "@/components/about/AboutStory";
 import { CompanyHistory } from "@/components/about/CompanyHistory";
 
 export const metadata: Metadata = {
-  title: "About us | Brew & Bean",
+  title: "About us",
   description:
     "Since 2016 we've roasted small batches of single-origin coffee to order in Portland, Oregon, and shipped every bag within 48 hours of roasting.",
 };

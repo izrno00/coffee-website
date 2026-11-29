@@ -22,7 +22,7 @@
 
 | # | Milestone | Brief | Needs | Status | Owner sign-off |
 |---|---|---|---|---|---|
-| C1 | Knowledge base and business config | [C1-knowledge.md](chat/C1-knowledge.md) | none | Not started | |
+| C1 | Knowledge base and business config | [C1-knowledge.md](chat/C1-knowledge.md) | none | Done | 2026-11-29 |
 | C2 | Chat engine (API, no UI) | [C2-engine.md](chat/C2-engine.md) | C1 | Not started | |
 | C3 | Widget shell and conversation | [C3-widget.md](chat/C3-widget.md) | C2 | Not started | |
 | C4 | Rich messages and actions | [C4-rich-messages.md](chat/C4-rich-messages.md) | C3 | Not started | |

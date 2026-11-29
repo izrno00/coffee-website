@@ -4,7 +4,7 @@ import { Container } from "@/components/layout/Container";
 import { getPublishableKey } from "@/lib/stripe";
 
 export const metadata: Metadata = {
-  title: "Checkout | Brew & Bean",
+  title: "Checkout",
 };
 
 /** Checkout (PRD 3.3): Stripe's embedded form in test mode, under our own title. */

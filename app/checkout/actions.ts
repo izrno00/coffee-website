@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getConfig } from "@/lib/business/config";
 import { roastLabel } from "@/lib/business/format";
 import { getProduct } from "@/lib/business/products";
-import { subtotalCents, toCents } from "@/lib/pricing";
+import { isFreeStandardShipping, subtotalCents, toCents } from "@/lib/pricing";
 import { getStripe } from "@/lib/stripe";
 
 const linesSchema = z
@@ -36,7 +36,7 @@ export async function createCheckoutSession(input: unknown): Promise<CheckoutSes
   const parsed = linesSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "empty" };
 
-  const { shop, checkout } = getConfig();
+  const { business, shop, checkout } = getConfig();
   const origin = await getOrigin();
   // Stripe fetches product photos itself, so it can only show them from a public site.
   const publicImages = !/localhost|127\.0\.0\.1/.test(origin);
@@ -51,7 +51,7 @@ export async function createCheckoutSession(input: unknown): Promise<CheckoutSes
   const subtotal = subtotalCents(
     items.map((item) => ({ unitPrice: item.product.price, quantity: item.quantity })),
   );
-  const freeStandard = subtotal >= toCents(shop.freeShippingThreshold);
+  const freeStandard = isFreeStandardShipping(subtotal, shop.freeShippingThreshold);
   const { standard, express } = checkout.shipping;
 
   try {
@@ -93,14 +93,14 @@ export async function createCheckoutSession(input: unknown): Promise<CheckoutSes
       adaptive_pricing: { enabled: false },
       submit_type: "pay",
       branding_settings: {
-        display_name: "Brew & Bean",
+        display_name: business.name,
         background_color: "#fdfdfd",
         button_color: "#45643d",
         border_style: "pill",
         font_family: "montserrat",
       },
       return_url: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      metadata: { source: "brew-and-bean-demo" },
+      metadata: { source: `${business.name} demo` },
     });
 
     if (!session.client_secret) return { ok: false, reason: "error" };

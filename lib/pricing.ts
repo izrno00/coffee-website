@@ -11,6 +11,14 @@ export const lineTotalCents = (unitPrice: number, quantity: number) =>
 export const subtotalCents = (lines: { unitPrice: number; quantity: number }[]) =>
   lines.reduce((sum, line) => sum + lineTotalCents(line.unitPrice, line.quantity), 0);
 
+/**
+ * Standard shipping is free when the subtotal reaches the threshold (at or
+ * over, in every region). Express is never free. Shared by the cart, the
+ * Stripe checkout and Mila's shipping quote.
+ */
+export const isFreeStandardShipping = (subtotalCents: number, thresholdDollars: number) =>
+  subtotalCents >= toCents(thresholdDollars);
+
 /** Cents still needed for free shipping (0 once the threshold is reached). */
 export const centsToFreeShipping = (subtotal: number, threshold: number) =>
   Math.max(0, toCents(threshold) - subtotal);

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Container } from "@/components/layout/Container";
+import type { ContactInfo } from "./contact-info";
 import { ContactDetails } from "./ContactDetails";
 import { ContactForm } from "./ContactForm";
 
@@ -8,7 +9,7 @@ import { ContactForm } from "./ContactForm";
  * details on the left and the form on the right. Stacked below 1024 px,
  * details first. Fades up on load 120 ms after the intro, like the About photo.
  */
-export function ContactSection() {
+export function ContactSection({ contact }: { contact: ContactInfo }) {
   return (
     <section aria-label="Contact details and form" className="pt-12 pb-16 sm:pb-20 lg:pt-20 lg:pb-section">
       <Container>
@@ -18,10 +19,10 @@ export function ContactSection() {
         >
           <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
             <div className="lg:col-span-5">
-              <ContactDetails />
+              <ContactDetails contact={contact} />
             </div>
             <div className="border-t border-border pt-12 lg:col-span-6 lg:col-start-7 lg:border-t-0 lg:pt-0">
-              <ContactForm />
+              <ContactForm contact={contact} />
             </div>
           </div>
         </div>

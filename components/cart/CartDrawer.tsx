@@ -4,7 +4,7 @@ import { useId, useRef } from "react";
 import { ButtonLink } from "@/components/ui/Button";
 import { BagIcon, CheckIcon, CloseIcon } from "@/components/ui/icons";
 import { useDialog } from "@/components/ui/useDialog";
-import { formatCents } from "@/lib/pricing";
+import { formatCents, isFreeStandardShipping } from "@/lib/pricing";
 import { CartLine } from "./CartLine";
 import { useCart } from "./CartProvider";
 import { FreeShippingProgress } from "./FreeShippingProgress";
@@ -20,7 +20,7 @@ export function CartDrawer() {
   const dialog = useDialog(isOpen, closeCart);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const free = cart.subtotalCents >= cart.freeShippingThreshold * 100;
+  const free = isFreeStandardShipping(cart.subtotalCents, cart.freeShippingThreshold);
 
   return (
     <dialog

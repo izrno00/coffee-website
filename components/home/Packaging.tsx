@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Container } from "@/components/layout/Container";
 import { AtomIcon, BeetleIcon, FlaskIcon, HeartIcon } from "@/components/ui/packaging-icons";
 import { Reveal } from "@/components/ui/Reveal";
+import { getConfig } from "@/lib/business/config";
 import { PackagingAccordion, type PackagingItem } from "./PackagingAccordion";
 
 // Marketing copy approved by the owner (2026-11-28). Claims stay mild and match
@@ -35,6 +36,7 @@ const ITEMS: PackagingItem[] = [
 
 /** Homepage section 4 (Figma node 24:103): compostable packaging claims and photo. */
 export function Packaging() {
+  const { name } = getConfig().business;
   return (
     <section aria-labelledby="packaging-title" className="bg-background py-16 sm:py-20 lg:py-section">
       <Container>
@@ -63,7 +65,7 @@ export function Packaging() {
             <div className="relative mx-auto aspect-square w-full max-w-138 overflow-hidden bg-surface">
               <Image
                 src="/brand/packaging.png"
-                alt="Brew & Bean's compostable kraft coffee bag"
+                alt={`${name}'s compostable kraft coffee bag`}
                 width={664}
                 height={1198}
                 sizes="(min-width: 1024px) 380px, 69vw"

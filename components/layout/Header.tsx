@@ -19,7 +19,7 @@ export type HeaderTone = "dark" | "light";
  * background, so the header turns oat with espresso text and a thin divider
  * (owner, UI-rules B6).
  */
-export function Header() {
+export function Header({ businessName }: { businessName: string }) {
   const pathname = usePathname();
   const tone: HeaderTone = pathname === "/" ? "dark" : "light";
   const light = tone === "light";
@@ -38,7 +38,7 @@ export function Header() {
       >
         <Container className="flex h-header items-center gap-6">
           <div className="flex flex-1 items-center">
-            <HashLink href="/" aria-label="Brew & Bean, home" className="-m-1 rounded-sm p-1">
+            <HashLink href="/" aria-label={`${businessName}, home`} className="-m-1 rounded-sm p-1">
               <Logo className="h-auto w-36 sm:w-auto" />
             </HashLink>
           </div>

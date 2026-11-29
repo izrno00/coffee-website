@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { HashLink } from "@/components/ui/HashLink";
 import { AlertIcon, CheckIcon, ChevronDownIcon, SpinnerIcon } from "@/components/ui/icons";
 import { EMAIL_PATTERN, sendLead } from "@/lib/leads";
-import { CONTACT, CONTACT_TOPICS } from "./contact-info";
+import { CONTACT_TOPICS, type ContactInfo } from "./contact-info";
 
 type Values = {
   name: string;
@@ -52,7 +52,7 @@ const controlClass = (invalid: boolean) =>
  * its field changes. Sends through `sendLead` (demo mode until the Web3Forms key
  * is set). Success replaces the form; a failure keeps the input and offers a retry.
  */
-export function ContactForm() {
+export function ContactForm({ contact }: { contact: ContactInfo }) {
   const id = useId();
   const fieldId = (name: FieldName) => `${id}-${name}`;
   const errorId = (name: FieldName) => `${id}-${name}-error`;
@@ -106,7 +106,7 @@ export function ContactForm() {
 
     setStatus("sending");
     const result = await sendLead({
-      businessName: CONTACT.businessName,
+      businessName: contact.businessName,
       type: topic.leadType,
       topic: topic.label,
       name,
@@ -149,7 +149,7 @@ export function ContactForm() {
         </h2>
         <p className="mt-3 text-body text-ink-warm-muted">
           We&apos;ll reply to <span className="font-medium text-ink-warm">{sentTo.email}</span>{" "}
-          {CONTACT.responseTime}. In the meantime, Mila is happy to help with anything coffee.
+          {contact.responseTime}. In the meantime, Mila is happy to help with anything coffee.
         </p>
         <Button variant="secondary" onClick={startOver} className="mt-8 w-full sm:w-66">
           Send another message
@@ -302,8 +302,8 @@ export function ContactForm() {
             <AlertIcon className="mt-0.75 shrink-0" />
             <span>
               Sorry, your message didn&apos;t send. Please try again, or email us at{" "}
-              <a href={`mailto:${CONTACT.email}`} className="rounded-sm underline underline-offset-4">
-                {CONTACT.email}
+              <a href={`mailto:${contact.email}`} className="rounded-sm underline underline-offset-4">
+                {contact.email}
               </a>
               .
             </span>

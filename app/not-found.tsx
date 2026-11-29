@@ -3,7 +3,7 @@ import { Container } from "@/components/layout/Container";
 import { ButtonLink } from "@/components/ui/Button";
 
 export const metadata: Metadata = {
-  title: "Page not found | Brew & Bean",
+  title: "Page not found",
 };
 
 /**

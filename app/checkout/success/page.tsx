@@ -10,7 +10,7 @@ import { formatCents } from "@/lib/pricing";
 import { getStripe } from "@/lib/stripe";
 
 export const metadata: Metadata = {
-  title: "Order confirmed | Brew & Bean",
+  title: "Order confirmed",
 };
 
 /**

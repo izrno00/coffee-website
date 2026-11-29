@@ -31,15 +31,6 @@ export function ProductDetailSkeleton() {
   );
 }
 
-/** The "**Suits:** text" line from the product file body (Tech.md 4.3). */
-function parseSuits(body: string) {
-  for (const line of body.split("\n")) {
-    const match = /^\*\*Suits:\*\*\s*(.+)$/.exec(line.trim());
-    if (match) return match[1];
-  }
-  return null;
-}
-
 /**
  * Product detail (PRD 3.2), shared by the modal and the full `/shop/[slug]`
  * page: photo on an oat panel, details and Add to cart beside it. From 1024 px
@@ -52,7 +43,7 @@ export function ProductDetail({
   headingLevel: Heading,
   headingId,
 }: ProductDetailProps) {
-  const suits = parseSuits(product.body);
+  const { suits } = product.details;
 
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
@@ -98,7 +89,7 @@ export function ProductDetail({
           <AddToCartPanel slug={product.slug} name={product.name} price={product.price} />
           <p className="mt-4 flex items-center gap-2 text-small text-ink-warm-muted">
             <TruckIcon className="size-5 shrink-0" />
-            Free shipping over ${freeShippingThreshold}. Ships within 48 hours of roasting.
+            Free shipping from ${freeShippingThreshold}. Ships within 48 hours of roasting.
           </p>
         </div>
 

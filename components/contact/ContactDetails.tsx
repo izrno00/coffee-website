@@ -1,6 +1,6 @@
 import { SOCIAL_LINKS } from "@/components/layout/nav";
 import { ChatWithMila } from "./ChatWithMila";
-import { CONTACT } from "./contact-info";
+import type { ContactInfo } from "./contact-info";
 
 const headingClass = "text-h4-compact font-semibold sm:text-h4";
 const textClass = "mt-2 text-body text-ink-warm-muted";
@@ -11,17 +11,17 @@ const linkClass =
  * Contact section 2, left column (owner screenshot): email, Mila, wholesale
  * note (UI-rules A11) and social links as underlined text.
  */
-export function ContactDetails() {
+export function ContactDetails({ contact }: { contact: ContactInfo }) {
   return (
     <div className="flex flex-col gap-10">
       <div>
         <h2 className={headingClass}>Email us</h2>
         <p className="mt-2">
-          <a href={`mailto:${CONTACT.email}`} className={`${linkClass} break-all`}>
-            {CONTACT.email}
+          <a href={`mailto:${contact.email}`} className={`${linkClass} break-all`}>
+            {contact.email}
           </a>
         </p>
-        <p className="mt-1 text-small text-ink-warm-muted">We reply {CONTACT.responseTime}.</p>
+        <p className="mt-1 text-small text-ink-warm-muted">We reply {contact.responseTime}.</p>
       </div>
 
       <div>

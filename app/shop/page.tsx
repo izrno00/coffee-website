@@ -11,9 +11,8 @@ import { getProducts } from "@/lib/business/products";
 import { getCountryOutline } from "@/lib/geo/country-outline";
 
 export const metadata: Metadata = {
-  title: "Shop all coffee | Brew & Bean",
-  description:
-    "Twelve single-origin coffees, roasted to order in Portland and shipped within 48 hours. Free shipping on orders over $45.",
+  title: "Shop all coffee",
+  description: `Twelve single-origin coffees, roasted to order in Portland and shipped within 48 hours. Free shipping on orders of $${getConfig().shop.freeShippingThreshold} or more.`,
 };
 
 /**
@@ -51,7 +50,7 @@ export default function ShopPage() {
               </span>
               <div>
                 <p className="text-body font-bold">
-                  Free shipping on orders over ${freeShippingThreshold}
+                  Free shipping on orders of ${freeShippingThreshold} or more
                 </p>
                 <p className="mt-1 text-small text-ink-warm-muted">
                   To the US, Canada, UK and EU. Every bag ships within 48 hours of roasting.

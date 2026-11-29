@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: PageProps<"/shop/[slug]">): P
   const product = getProduct((await params).slug);
   if (!product) return {};
   return {
-    title: `${product.name}, ${product.origin} | Brew & Bean`,
+    title: `${product.name}, ${product.origin}`,
     description: product.summary,
   };
 }

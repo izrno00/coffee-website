@@ -6,6 +6,7 @@ import { Header } from "@/components/layout/Header";
 import { HideOnCheckout } from "@/components/layout/HideOnCheckout";
 import { PageTopScroll } from "@/components/layout/PageTopScroll";
 import { getConfig } from "@/lib/business/config";
+import { validateBusiness } from "@/lib/business/knowledge";
 import { getProducts } from "@/lib/business/products";
 import "./globals.css";
 
@@ -15,14 +16,20 @@ const poppins = Poppins({
   weight: ["400", "500", "600", "700"],
 });
 
-export const metadata: Metadata = {
-  title: "Brew & Bean | Small-batch specialty coffee",
-  description:
-    "Freshly roasted single-origin coffee from twelve countries, shipped to the US, Canada, UK and EU.",
-};
+export function generateMetadata(): Metadata {
+  const { business } = getConfig();
+  return {
+    // Child pages set a short title; the business name is added here (Next metadata, title.template).
+    title: { default: `${business.name} | ${business.tagline}`, template: `%s | ${business.name}` },
+    description: business.description,
+  };
+}
 
 export default function RootLayout({ children, modal }: LayoutProps<"/">) {
-  const { shop } = getConfig();
+  // Config, products and Mila's knowledge are validated once per server instance,
+  // so a mistake in business/<id>/ fails `next build` with a readable message.
+  validateBusiness();
+  const { business, shop } = getConfig();
   // Only what the cart needs crosses to the browser (Tech.md 4.1).
   const cartProducts = getProducts().map(({ slug, name, origin, roast, price, image, sizeGrams }) => ({
     slug,
@@ -50,7 +57,7 @@ export default function RootLayout({ children, modal }: LayoutProps<"/">) {
           maxQuantity={shop.maxQuantityPerLine}
         >
           <HideOnCheckout>
-            <Header />
+            <Header businessName={business.name} />
           </HideOnCheckout>
           {children}
           <HideOnCheckout>
