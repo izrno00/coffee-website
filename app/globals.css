@@ -345,8 +345,111 @@
   }
 }
 
-/* Open modal dialogs (cart, product) lock the page behind them; the gutter stops a layout jump. */
-html:has(dialog[open]) {
+/*
+ * Open modal dialogs (cart, product, the phone chat) lock the page behind
+ * them; the gutter stops a layout jump. The desktop chat is non-modal
+ * (`show()`), so the page keeps scrolling (C3).
+ */
+html:has(dialog:modal) {
   overflow: hidden;
   scrollbar-gutter: stable;
+}
+
+/*
+ * Mila's launcher, greeting and window step aside while another modal is
+ * open (the cart panel, a product modal) and come back when it closes
+ * (UI-rules A10). Set on each element, not on a wrapper.
+ */
+html:has(dialog:modal:not([data-chat])) [data-chat-hide] {
+  display: none !important;
+}
+
+/* Chat launcher: bottom-right, 16px from the edges on phones, 24px from sm up (A10). */
+@utility chat-launcher-pos {
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+
+  @media (width >= 40rem) {
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+}
+
+/* Greeting card: just above the 60px launcher. */
+@utility chat-greeting-pos {
+  right: 1rem;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.5rem);
+
+  @media (width >= 40rem) {
+    right: 1.5rem;
+    bottom: 6rem;
+  }
+}
+
+/* Greeting card width: a smaller card on phones (owner, C3). */
+@utility chat-greeting-w {
+  max-width: min(18rem, 100vw - 2rem);
+
+  @media (width >= 40rem) {
+    max-width: 20rem;
+  }
+}
+
+/*
+ * The chat <dialog>: a floating panel about 384 x 600px above the launcher
+ * from sm up, capped to the viewport; full screen on phones, sized to the
+ * visual viewport so the composer stays above the on-screen keyboard
+ * (`--chat-vv-*` are set from `window.visualViewport`).
+ */
+@utility chat-dialog {
+  position: fixed;
+  inset: auto 1.5rem 6.25rem auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: min(24rem, 100vw - 3rem);
+  height: min(37.5rem, 100dvh - 7.75rem);
+  max-width: none;
+  max-height: none;
+
+  @media (width < 40rem) {
+    inset: var(--chat-vv-top, 0px) 0 auto 0;
+    width: 100%;
+    height: var(--chat-vv-height, 100dvh);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+}
+
+/* Typing indicator: the three dots rise and fade one after another (A7). */
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@utility typing-dots {
+  & > * {
+    animation: typing-dot 1.2s ease-in-out infinite;
+  }
+
+  & > :nth-child(2) {
+    animation-delay: 150ms;
+  }
+
+  & > :nth-child(3) {
+    animation-delay: 300ms;
+  }
+}
+
+/* Composer textarea: grows to about 4 lines (6.5rem), then scrolls. */
+@utility chat-input-max {
+  max-height: 6.5rem;
 }

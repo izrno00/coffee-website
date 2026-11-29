@@ -38,7 +38,7 @@ export function Toast({ toast, onClose }: ToastProps) {
         <div
           key={toast.id}
           data-theme="light"
-          className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-100 animate-pop-in items-start gap-3 rounded-sm bg-surface py-3 pr-2 pl-4 text-ink shadow-raised"
+          className="fixed inset-x-4 bottom-24 z-50 sm:bottom-6 mx-auto flex max-w-100 animate-pop-in items-start gap-3 rounded-sm bg-surface py-3 pr-2 pl-4 text-ink shadow-raised"
         >
           <span
             className={`mt-2.5 grid size-6 shrink-0 place-items-center rounded-full ${

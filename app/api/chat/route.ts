@@ -3,6 +3,7 @@ import { runTurn, type TurnSummary } from "@/lib/chat/engine";
 import { describeError, errorToEvent } from "@/lib/chat/errors";
 import { checkRequest, clientIp, createBurstLimiter } from "@/lib/chat/limits";
 import { chatRequestSchema, encodeEvent, type ChatErrorBody, type ChatEvent } from "@/lib/chat/protocol";
+import { parseSimulation, simulate } from "@/lib/chat/simulate";
 
 // POST /api/chat: Mila's streaming endpoint (Tech.md 7). NDJSON events, one per line.
 // No `runtime` export: with cacheComponents on, route handlers run on Node by default.
@@ -35,6 +36,12 @@ export async function POST(request: Request) {
   const parsed = chatRequestSchema.safeParse(body);
   if (!parsed.success) return json(400, { error: "invalid" });
   const chatRequest = parsed.data;
+
+  // Development only: show a widget state without real failures or API cost (C3).
+  if (process.env.NODE_ENV === "development") {
+    const simulation = parseSimulation(request.headers.get("x-chat-simulate"));
+    if (simulation) return simulate(simulation, request.signal);
+  }
 
   // 2. Length, history and session cap, then the per-IP burst limit.
   const failure = checkRequest(chatRequest, config.chat);
@@ -70,7 +77,7 @@ export async function POST(request: Request) {
       try {
         if (!process.env.ANTHROPIC_API_KEY) {
           // Until C6 (quick answers mode), a missing key reads as the AI being unavailable.
-          emit({ type: "limit", reason: "budget", message: config.bot.messages.sessionCap });
+          emit({ type: "limit", reason: "budget", message: config.bot.messages.budget });
         } else {
           summary = await runTurn({
             messages: chatRequest.messages,
@@ -84,7 +91,7 @@ export async function POST(request: Request) {
       } catch (error) {
         const event = errorToEvent(error, {
           error: config.bot.messages.error,
-          budget: config.bot.messages.sessionCap,
+          budget: config.bot.messages.budget,
         });
         if (event) {
           if (event.type === "error" && !event.retryable) console.error(`[chat] ${describeError(error)}`);

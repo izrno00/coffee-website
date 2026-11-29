@@ -109,7 +109,8 @@ The widget is ours to design. It must look like it **belongs to the site**: same
 
 **Launcher**
 - Fixed bottom-right, 24 px from the edges on desktop and 16 px on mobile. A 56 to 64 px circle with Mila's avatar.
-- `aria-label="Chat with Mila"` (the name comes from config).
+- `aria-label="Chat with Mila"` (the name comes from config), plus ", new message" while the unread dot shows.
+- While the desktop panel is open, the launcher stays visible and turns into a chevron-down "Minimize chat" button (owner, C3).
 - **Unread dot** when a reply finished while the chat was minimized or closed; it clears on open (owner, 2026-11-29).
 - On phones, toasts sit above the launcher so the two never overlap.
 
@@ -118,12 +119,15 @@ The widget is ours to design. It must look like it **belongs to the site**: same
 - **Page-aware text** (owner, 2026-11-29): on `/shop/<slug>` it names the coffee ("Questions about Tamale? …"); `/shop` has its own line; everywhere else, the default line. All copy is in config.
 - Small card: Mila's avatar (24 to 32 px), one short line, and a dismiss "×" with an accessible label. Clicking the text opens the chat.
 - Enters with a gentle fade and slide-up. It isn't announced aggressively (no focus steal).
+- Shows on phones too, as a smaller card, and fades out on its own after about 12 s on every screen size. Showing it counts as greeted (owner, C3).
 
 **Chat window**
 - A native `<dialog data-chat>`.
 - **Desktop or tablet:** opened with `show()`, so it is non-modal and the page stays usable. A floating panel about 380 to 400 px wide × 560 to 640 px tall (capped at the viewport minus margins), anchored bottom-right, with the card radius and raised shadow. The global scroll lock is `html:has(dialog:modal)`, so this panel doesn't lock the page.
 - **Mobile: full-screen**, opened with `showModal()` (native focus trap and Esc): 100dvh, safe-area insets respected, composer above the on-screen keyboard.
 - **Persistence:** the conversation survives navigation, reload and closing the tab for **24 hours after the last message** (localStorage; owner, 2026-11-29). Open tabs stay in sync.
+- **After a reload** a chat that was open reopens on desktop and comes back minimized on phones. Navigating inside the site never closes it (owner, C3).
+- **Links on phones:** a product link opens the product modal, the chat hides, and it comes back open when the modal closes. Links to other pages minimize the chat (owner, C3).
 - Anatomy, top to bottom:
   1. **Header:** avatar, "Mila", a status line ("Usually replies instantly", or "Quick answers mode" in quick answers mode), minimize and close buttons. Close asks inline "Start a new chat? This clears the conversation." with **Start over** and **Cancel**. Starting over doesn't reset the server-side message cap.
   2. **Message list:** scrolls, and auto-scrolls to new content unless the visitor has scrolled up (then a "jump to latest" control appears).
@@ -175,10 +179,11 @@ The widget is ours to design. It must look like it **belongs to the site**: same
 | Empty (new session) | Welcome message + starter chips |
 | Loading reply | Typing indicator |
 | Error | A small error bubble from Mila's side ("Something went wrong, please try again") + **Retry** button. The visitor's message and any partial reply stay |
-| Rate limited | Friendly line + when to try again. Composer disabled with a countdown |
-| Session cap (20) | Mila's message pointing to the Contact page (a button link). Composer disabled with an explanation. "Start over" clears the view but doesn't lift the cap (the server enforces it) |
+| Rate limited | Friendly line + when to try again ("in 40 seconds", "in about 3 minutes"). Composer disabled with a live countdown: "You can send again in 0:40" |
+| Session cap (20) | Mila's message pointing to the Contact page (a button link). Composer disabled with an explanation. "Start over" clears the view but doesn't lift the cap (the client keeps its count and the server enforces it) |
+| Budget | Mila's "short break" line (`bot.messages.budget`) with the Contact page button. Sending pauses for 10 minutes (C3; C6 replaces this with quick answers mode) |
 | Quick answers mode | Status line "Quick answers mode" and a one-time intro message. Everything else looks the same (owner, 2026-11-29) |
-| Couldn't verify (bot check) | Short notice suggesting a reload, plus the Contact page link |
+| Couldn't verify (bot check) | Short notice with **Reload page** and the Contact page link |
 | Offline | Inline notice. Sending disabled until the connection is back |
 
 ### A11. UI copy voice
@@ -326,6 +331,7 @@ Record every choice made where the design was silent (newest first).
 |---|---|---|
 | 2026-11-29 | **Owner:** the homepage "Our selection" button reads "All coffee" (was "All coffees"). | Owner request |
 | 2026-11-29 | **Owner (floating cart button, quiet add on Shop):**<br>• The shop card's add button no longer opens the cart: it shows its check and the count pops. Screen readers hear "… added to your cart."; at 10 bags a "Cart limit reached" toast shows instead (the toast gains a warning tone: caramel circle, espresso alert icon). The product modal and product page still open the cart.<br>• **Floating button:** 56 px `inverse` (espresso) circle, 24 px milk bag icon, 1 px `divider-inverse` ring, `shadow-raised`, the header's caramel count badge. Fixed top right: 16 px from the edges on phones, 24 px from 640 px. Hover: `inverse-raised` overlay. Focus ring milk, inside the circle.<br>• Shown on every page with the site header, only while the cart has items **and** the header is fully out of view. Fades, scales from 75% and drops 8 px over 200 ms (ease-out in, ease-in out). Hidden, it can't be focused.<br>• Shop card details panel: shows on hover, **keyboard** focus or a first tap. Mouse and touch clicks drop focus, so no card stays highlighted. | Owner answers |
+| 2026-11-29 | **Owner (chat widget, C3 sign-off):**<br>• Avatar: option A, a smiling espresso bean with milk eyes and caramel cheeks on a leaf-green circle (`public/brand/mila.svg`).<br>• Widget copy lives in config under `bot.ui`; new lines "Chat with Mila, new message", "Message Mila" and the budget message.<br>• Launcher: 60 px; while the desktop panel is open it becomes "Minimize chat" with a chevron.<br>• Bubbles: Mila on oat (`background`) with a small top-left corner, the visitor on `bot-accent` with milk text; notices are milk cards with a border and a red alert icon.<br>• Desktop panel 384 × 600 px (capped), 100 px above the bottom edge; phones full screen, sized to the visual viewport.<br>• Composer: counter from 400 characters, red at 500; the reason line under the field always says why Send is off.<br>• Toasts sit 96 px from the bottom on phones, above the launcher.<br>Details in A10. | Owner, C3 review |
 | 2026-11-29 | **Owner (chat widget, Chat-roadmap):**<br>• Hidden on `/checkout` and while the cart panel or a product modal is open.<br>• Page-aware greeting, unread dot on the launcher, follow-up chips under the latest reply.<br>• Cart chip with Undo when Mila adds to the cart; the cart panel never pops open from the chat.<br>• Inline editing on the lead card, plus an empty form mode for quick answers mode.<br>• Chat kept in localStorage for 24 h.<br>• The desktop chat is a non-modal `<dialog>`, so the global scroll lock becomes `html:has(dialog:modal)`.<br>• Mila’s avatar is a hand-drawn SVG (`public/brand/mila.svg`, C3).<br>Details in A10. | Owner answers |
 | 2026-11-29 | **Owner (checkout):**<br>• **Shell:** no site header, footer or cart button. An oat header with the logo (home) and "Back to cart" (shop + cart panel open); on the confirmation page it reads "Back to shop". Pages are `noindex`.<br>• **`/checkout`:** 960 px column: eyebrow "Checkout", h2-role h1 "Almost yours", one line ("Secure payment by Stripe. Your coffee is roasted to order and ships within 48 hours."), then the **test-mode notice**: `warning` (caramel) card, espresso text (6.7:1), alert icon, "Test mode: no real payment is taken. Use card 4242 4242 4242 4242, any future date and any CVC." and a "Copy card number" pill (`inverse` at 10%, shows a check and "Copied" for 2 s). Below it Stripe's form sits on a milk `radius-card` panel. Loading, empty, error and not-set-up states use the same milk panel with a 72 px oat icon circle.<br>• **Stripe's form** is styled by `branding_settings`: milk background, `accent` pill buttons, Montserrat (Stripe offers no Poppins; Montserrat is the closest geometric face).<br>• **Confirmation:** 720 px milk card: 56 px `accent` check circle, h1 "Thanks, {first name}! Your order is confirmed.", order number, item rows, subtotal / discount / shipping / total paid (h4-compact), "Shipping to" and "Contact" columns, primary "Continue shopping". | Owner answers |
 | 2026-11-29 | **Owner (product modal fits the screen):** the modal shows only **three facts** under the divider: Flavor notes, Best brewed with and Who it's for (Story, Not for and With milk are no longer shown; Mila still knows them). From 1024 px the oat photo panel has no minimum height and takes the height of the details column, so the whole modal fits the viewport with the same 32 px gap above and below. Spacing under the description tightened (24 px before the cart panel and around the divider, 20 px between facts). The full page `/shop/[slug]` shows the same content. | Owner request |

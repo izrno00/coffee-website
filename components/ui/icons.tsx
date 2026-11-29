@@ -147,3 +147,30 @@ export function TruckIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+// Chat widget (C3): speech bubble, paper plane and minimize bar.
+export function ChatIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" className={className} {...stroke}>
+      <path d="M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4 3.5v-3.6a2 2 0 0 1-1.5-1.9v-8a2 2 0 0 1 2-2Z" />
+      <path d="M8.5 10.5h7M8.5 13h4" />
+    </svg>
+  );
+}
+
+export function SendIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" className={className} {...stroke}>
+      <path d="M4.5 12 19.5 5l-4.5 14.5-3.5-6-7-1.5Z" />
+      <path d="m11.5 13.5 8-8.5" />
+    </svg>
+  );
+}
+
+export function MinimizeIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" className={className} {...stroke}>
+      <path d="M6 17h12" />
+    </svg>
+  );
+}

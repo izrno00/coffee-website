@@ -149,8 +149,10 @@ Indicative shape. The final schema lives in `lib/business/schema.ts`:
     "welcome": "…",             // first message in the window (client only, never sent to the model)
     "starters": ["Help me choose a coffee", "Shipping info", "How do I brew with a French press?"],
     "footnote": "Mila is an AI assistant. She can make mistakes.",
-    "messages": { "error": "…", "offline": "…", "rateLimited": "…", "sessionCap": "…",
-                  "verifyFailed": "…", "refusal": "…", "fallbackIntro": "…" }
+    "messages": { "error": "…", "offline": "…", "rateLimited": "…", "sessionCap": "…", "budget": "…",
+                  "verifyFailed": "…", "refusal": "…", "fallbackIntro": "…" },
+    "ui": { "launcher": "Chat with {name}", "minimize": "…", "rateWait": "You can send again in {time}", … }
+                                 // every line of widget chrome (C3); "{name}" is the bot's name
   },
   "theme": { "botAccent": "#45643D" },
   "shop": {
@@ -236,7 +238,7 @@ Plain Markdown, read in a **fixed order** (`brand`, `recommendations`, `brewing`
 - **Pages** (`/`, `/shop`, `/about`, `/contact`, `/shop/[slug]`) are server components rendered from file-based content, so they are static or cached per deploy. `generateStaticParams` covers the 12 slugs. Follow the Next 16 cache-components docs for anything dynamic.
 - **Product modal:** a parallel route slot `@modal` in the root layout plus an intercepting route `(.)shop/[slug]`. Soft navigation from the grid, Home or Mila's cards opens the modal. A hard load or shared link renders `app/shop/[slug]/page.tsx` as a full page. Closing the modal calls `router.back()`. Read the Next 16 parallel and intercepting routes docs before implementing.
 - **Client components** are limited to the cart, the chat widget, the shop card (hover and tap state, add button), the add-to-cart panel, the modal shell, the contact form, the header cart badge and the floating cart button (it watches the header with an `IntersectionObserver`).
-- **Product modal details (built 2026-11-29):** `app/@modal/default.tsx` and `app/@modal/page.tsx` render null, and `app/@modal/[...catchAll]/page.tsx` closes the modal on any other soft navigation. The intercepted page wraps its `params` read in `<Suspense>` (with a skeleton), as Next's instant-navigation check requires even with `generateStaticParams`. Product links use `scroll={false}` so the page underneath keeps its position. Dialogs are native `<dialog>` elements driven by `components/ui/useDialog.ts` (`showModal()` gives the focus trap, Esc and an inert background; `html:has(dialog[open])` locks page scroll). Adding to the cart from the modal goes back first, then opens the cart.
+- **Product modal details (built 2026-11-29):** `app/@modal/default.tsx` and `app/@modal/page.tsx` render null, and `app/@modal/[...catchAll]/page.tsx` closes the modal on any other soft navigation. The intercepted page wraps its `params` read in `<Suspense>` (with a skeleton), as Next's instant-navigation check requires even with `generateStaticParams`. Product links use `scroll={false}` so the page underneath keeps its position. Dialogs are native `<dialog>` elements driven by `components/ui/useDialog.ts` (`showModal()` gives the focus trap, Esc and an inert background; `html:has(dialog:modal)` locks page scroll since C3). Adding to the cart from the modal goes back first, then opens the cart.
 - **Chat widget loading:** `ChatWidget` is a client component mounted once in the root layout, inside `CartProvider`, so it persists across navigation. The heavy window part is **lazy-loaded** (dynamic import on first open or greeting), so the launcher is all that ships on first paint.
 - **Chat visibility** (owner, 2026-11-29): no widget on `/checkout` (`useIsCheckout()`). The launcher and window also hide while any other modal dialog is open (the cart panel, a product modal) through `html:has(dialog:modal:not([data-chat]))`. The global scroll lock is `html:has(dialog:modal)`, so the non-modal desktop chat doesn't lock the page.
 - **Images:** `next/image` with explicit sizes. Product photos in `public/products/`.
@@ -285,10 +287,11 @@ render ordered parts; on Send: lib/leads.ts (demo mode)
 
 ### 7.2 Client state (`lib/chat/store.ts`, `lib/chat/client.ts`)
 
-- **Storage:** localStorage key `bb:chat:v1` holds `{ v, updatedAt, messages, ui: { open, greeted, unread }, mode, limit }`.
+- **Storage:** localStorage key `bb:chat:v1` holds `{ v, updatedAt, messages, ui: { open, greeted, unread }, mode, limit, sent }`. `lib/chat/state.ts` has the pure reducer, parsing and tab merge; `lib/chat/store.ts` the storage and subscriptions. The store has no zod, so the launcher's chunk stays small.
   - **Expiry:** the conversation **expires 24 hours after the last message** (`chat.persistenceHours`; owner, 2026-11-29, replacing sessionStorage).
   - **Bad or unavailable storage:** corrupt data or an unknown version starts fresh. If storage is blocked, the chat still works, in memory.
-  - **Tabs** stay in sync through the `storage` event, the same pattern as `lib/cart-store.ts`.
+  - **Tabs** stay in sync through the `storage` event, the same pattern as `lib/cart-store.ts`. Messages, mode, limit, greeted and unread sync; open or minimized is per tab. A tab that is streaming writes about 4 times a second (the other tabs show the reply arriving and "Sending…"), ignores other tabs' snapshots and merges them by message id when its turn ends (owner, C3).
+  - **Interrupted turns:** a reload or closed tab mid-stream saves the turn in the error state (`pagehide`); a "streaming" message with no change for longer than the request timeout is treated the same way on the next read.
 - **Messages:**
   - user: `{ id, role: "user", text }`
   - assistant: `{ id, role: "assistant", parts, suggestions?, source: "ai" | "fallback", status }`
@@ -300,7 +303,9 @@ render ordered parts; on Send: lib/leads.ts (demo mode)
   - `lead`: `shown`, `edited`, `sent` or `failed`.
 
   Plus `context: { path, cart }`, where the cart comes from `cart-store.getSnapshot()`. The welcome message is client-only and never sent.
-- **Client limits:** the client enforces `maxMessageChars` and `maxUserMessagesPerSession`. The server enforces both as well.
+- **Client limits:** the client enforces `maxMessageChars` and `maxUserMessagesPerSession`. The server enforces both as well. `sent` counts the visitor's messages in this chat session; Start over clears the messages but keeps `sent` and any limit (owner, C3). A Retry doesn't count twice.
+- **Limit states:** rate limits disable sending until `retryAfter` (notice "in 40 seconds", composer countdown "0:40"). The session cap holds until the chat expires. A budget limit without `retryAfter` pauses sending for 10 minutes (C3 choice; C6 replaces it with quick answers mode).
+- **Dev simulator:** in development only, the request carries `x-chat-simulate` from `localStorage["bb:chat:simulate"]` (set from the "dev" menu in the window). `lib/chat/simulate.ts` answers `slow`, `error`, `rate`, `session`, `budget`, `fallback`, `verify` or `hang` without calling the model. The route ignores the header outside development.
 - **Ending a turn:** a turn with no events for `requestTimeoutMs` (30 s) is aborted and ends in the error state, keeping any partial text.
 - **`cart_add` happens once:** it is applied the moment the event arrives and marked `applied`, so a reload or tab sync never adds again.
 
@@ -596,7 +601,8 @@ If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Rese
 - The chat window is a native `<dialog data-chat>` labelled by its header.
   - **Desktop:** opened with `show()`, so it is non-modal and the page stays usable.
   - **Phones:** opened with `showModal()`, full screen, with the native focus trap and Esc.
-  - Focus moves to the composer on open and returns to the launcher on minimize or close.
+  - Focus moves to the composer on open (or the Minimize button while a limit locks the composer) and returns to the launcher on minimize or close. Esc minimizes.
+  - `useDialog` ignores the open chat when deciding whether another dialog took focus (`dialog:modal:not([data-chat])`).
   - When the product modal opened from a chat card closes, focus returns to that card.
 - Streamed assistant messages go into a polite `aria-live` region (announced per completed message, not per token).
 - The product modal has a focus trap, Esc to close, and the background is inert. The cart drawer behaves the same way.

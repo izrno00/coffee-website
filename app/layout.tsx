@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import { CartProvider } from "@/components/cart/CartProvider";
+import { ChatWidget } from "@/components/chat/ChatWidget";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { HideOnCheckout } from "@/components/layout/HideOnCheckout";
 import { PageTopScroll } from "@/components/layout/PageTopScroll";
-import { getConfig } from "@/lib/business/config";
+import { getChatWidgetProps, getConfig } from "@/lib/business/config";
 import { validateBusiness } from "@/lib/business/knowledge";
 import { getProducts } from "@/lib/business/products";
 import "./globals.css";
@@ -65,6 +66,8 @@ export default function RootLayout({ children, modal }: LayoutProps<"/">) {
           </HideOnCheckout>
           {/* Product modal (intercepted /shop/[slug]); empty on every other route. */}
           {modal}
+          {/* Mila (Chat-roadmap C3): only the launcher ships on first paint. */}
+          <ChatWidget {...getChatWidgetProps()} products={cartProducts.map(({ slug, name }) => ({ slug, name }))} />
         </CartProvider>
       </body>
     </html>

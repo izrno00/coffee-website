@@ -6,7 +6,7 @@ import { useEffect, useRef, type MouseEvent } from "react";
  * Drives a native `<dialog>` as a modal (UI-rules A8): `showModal()` gives the
  * focus trap, Esc and an inert background for free. Esc and clicks on the
  * backdrop call `onClose`; focus goes back to whatever opened the dialog.
- * Page scroll is locked in globals.css (`html:has(dialog[open])`).
+ * Page scroll is locked in globals.css (`html:has(dialog:modal)`).
  */
 export function useDialog(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -34,9 +34,10 @@ export function useDialog(open: boolean, onClose: () => void) {
     return () => {
       dialog.removeEventListener("close", onNativeClose);
       if (dialog.open) dialog.close();
-      // Another dialog took over (e.g. the cart opening as the product modal
-      // closes): leave focus with it.
-      if (document.querySelector("dialog[open]")) return;
+      // Another modal took over (e.g. the cart opening as the product modal
+      // closes): leave focus with it. Mila's chat doesn't count: it stays open
+      // behind these dialogs (C3).
+      if (document.querySelector("dialog:modal:not([data-chat])")) return;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open]);

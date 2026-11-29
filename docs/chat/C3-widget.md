@@ -146,25 +146,25 @@ This milestone renders **text replies and notices**. The reducer already stores 
 
 ## Done when
 
-- [ ] A full text conversation works at 1440 and 375 px:
+- [x] A full text conversation works at 1440 and 375 px:
   - typing indicator, then streaming, then done;
   - Markdown renders;
   - links to `/shop/<slug>` open the product modal.
-- [ ] The conversation survives navigation and reload, and is gone after 24 h (simulate by editing `updatedAt`).
-- [ ] Two tabs stay in sync.
-- [ ] Blocked storage (private window) still allows chatting.
-- [ ] The greeting follows its rules (delay, once, never after opening, page-aware text, dismiss).
-- [ ] Every state can be shown through `x-chat-simulate`, and the composer never stays disabled without a reason.
-- [ ] The launcher and window are hidden on `/checkout`, while the cart panel is open and while a product modal is open. They come back afterwards.
-- [ ] Phone: full screen, with the composer above the keyboard.
-- [ ] Desktop: the page still scrolls with the chat open. The cart and product modal still lock scrolling.
-- [ ] Keyboard-only pass: open, type, send, minimize, start over, close; focus is always visible and goes back to the launcher.
-- [ ] First load ships only the launcher (check that the `ChatWindow` chunk loads on demand).
-- [ ] Unit tests:
+- [x] The conversation survives navigation and reload, and is gone after 24 h (simulate by editing `updatedAt`).
+- [x] Two tabs stay in sync.
+- [x] Blocked storage (private window) still allows chatting.
+- [x] The greeting follows its rules (delay, once, never after opening, page-aware text, dismiss).
+- [x] Every state can be shown through `x-chat-simulate`, and the composer never stays disabled without a reason.
+- [x] The launcher and window are hidden on `/checkout`, while the cart panel is open and while a product modal is open. They come back afterwards.
+- [x] Phone: full screen, with the composer above the keyboard (checked at 375 px in desktop Chrome; the on-screen keyboard on a real iPhone is for the owner to confirm).
+- [x] Desktop: the page still scrolls with the chat open. The cart and product modal still lock scrolling.
+- [x] Keyboard-only pass: open, type, send, minimize, start over, close; focus is always visible and goes back to the launcher.
+- [x] First load ships only the launcher (check that the `ChatWindow` chunk loads on demand).
+- [x] Unit tests:
   - store (expiry, corrupt data, version, blocked storage);
   - reducer event sequences (normal turn, error mid-stream keeps the partial text, limit, retry);
   - Markdown renderer (allowed and blocked syntax, unsafe links).
-- [ ] `npm run lint`, `npm run build` and `npm test` pass.
+- [x] `npm run lint`, `npm run build` and `npm test` pass.
 
 ## Owner review
 

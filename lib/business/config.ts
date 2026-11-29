@@ -68,9 +68,37 @@ const configSchema = z
         /** "{retryAfter}" becomes "in about a minute", "tomorrow" and so on (C3). */
         rateLimited: text.includes("{retryAfter}", { message: 'Must contain "{retryAfter}".' }),
         sessionCap: text,
+        /** The AI is out of budget for now (C3; C6 mostly replaces this with quick answers mode). */
+        budget: text,
         verifyFailed: text,
         refusal: text,
         fallbackIntro: text,
+      }),
+      /**
+       * Widget chrome (C3). "{name}" becomes the bot's name and "{time}" a
+       * countdown such as "0:40".
+       */
+      ui: z.object({
+        launcher: text,
+        unread: text,
+        minimize: text,
+        close: text,
+        dismiss: text,
+        confirmClear: text,
+        startOver: text,
+        cancel: text,
+        typing: text,
+        jumpToLatest: text,
+        inputLabel: text,
+        placeholder: text,
+        send: text,
+        sending: text,
+        offline: text,
+        limitReached: text,
+        rateWait: text.includes("{time}", { message: 'Must contain "{time}".' }),
+        retry: text,
+        contactPage: text,
+        reloadPage: text,
       }),
     }),
     /** Widget color, exposed as `--color-bot-accent` (UI-rules A2). */

@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|
 | C1 | Knowledge base and business config | [C1-knowledge.md](chat/C1-knowledge.md) | none | Done | 2026-11-29 |
 | C2 | Chat engine (API, no UI) | [C2-engine.md](chat/C2-engine.md) | C1 | Done | 2026-11-29 |
-| C3 | Widget shell and conversation | [C3-widget.md](chat/C3-widget.md) | C2 | Not started | |
+| C3 | Widget shell and conversation | [C3-widget.md](chat/C3-widget.md) | C2 | Done | 2026-11-29 |
 | C4 | Rich messages and actions | [C4-rich-messages.md](chat/C4-rich-messages.md) | C3 | Not started | |
 | C5 | Protection, limits and logging | [C5-protection.md](chat/C5-protection.md) | C4 | Not started | |
 | C6 | Quick answers mode (scripted fallback) | [C6-fallback.md](chat/C6-fallback.md) | C5 | Not started | |
@@ -88,7 +88,7 @@ cart chip, lead card, follow-up chips
 |---|---|
 | Before C2 | `ANTHROPIC_API_KEY` in `.env.local`: **done**. Recommended: use a development key with a limit above $5. Evals and tuning (C7) cost about $1 to $1.50 per full run, so keep the $5/month cap for the production key |
 | C1 | Review and approve the knowledge content, config copy, delivery estimates, testimonial quote and the two policy pages |
-| C3 | Pick Mila's avatar from the drafts |
+| C3 | Pick Mila's avatar from the drafts: **done**, option A |
 | Before C5 (optional) | Create a free Upstash Redis database and put `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in `.env.local`, so the shared limiter is tested locally. Otherwise it is first tested at deploy |
 | C7 | Approve the eval case set, the grading and the cost per run before the first paid run |
 | Deploy (later) | Follow the C8 deploy checklist |
@@ -126,6 +126,7 @@ Newest first.
 
 | Date | Decision | Source |
 |---|---|---|
+| 2026-11-29 | **C3 sign-off:**<br>• Avatar option A (bean on leaf green). New copy approved: the budget message, "Chat with Mila, new message" and "Message Mila".<br>• Build choices (owner Q&A before C3, all recommended options): the client keeps its own sent count so Start over doesn't lift the cap; while one tab streams, other tabs show the reply and "Sending…"; the unread dot is set in C3; a dev-only simulate menu sits next to the footnote; the counter shows from 400 characters with a hard stop at 500; the panel/full-screen switch stays at 640 px.<br>• The dev reload loop from the first C3 attempt did not come back with `next/dynamic`, checked with one and two dev clients.<br>• A budget limit without `retryAfter` pauses sending for 10 minutes until C6 | Owner, C3 review |
 | 2026-11-29 | **C2 sign-off:** when a visitor asks for something we don't offer, Mila says so and also offers to pass the request to the team (name and email), as PRD 9 scenario 4 expects. Prompt rule 2 | Owner, C2 review |
 | 2026-11-29 | **C2 build choices (owner Q&A before C2):**<br>• C1 approved and committed before C2 started.<br>• C2 test runs: up to $1 without asking again; the key is treated as the $5-capped one.<br>• The owner reviews the prompt at the end, with the transcripts.<br>• Em dashes are also replaced in the stream (a comma, or removed at the start of a line); en dashes in ranges stay.<br>• Health: Mila says she isn't qualified in her own words, not a fixed sentence.<br>• No text links for coffees shown as cards; link a coffee only when it has no card.<br>• Shipping without a country: prices right away, then ask the country for a delivery time.<br>• `done` carries usage on every development request (never in production).<br>• If time to first text misses 2 s, report it and tune in C7.<br>• The burst limiter stays on in development; `scripts/chat.mjs` waits and retries once | Owner, C2 Q1 to Q12 |
 | 2026-11-29 | **C2 findings (approved with C2):**<br>• The stream response sends `Cache-Control: no-store, no-transform`, because Next's gzip held all text deltas until the end of the turn.<br>• The context message starts with "Website context:" and reads as plain statements, and the prompt says it is how Mila sees the page and cart (she sometimes called a bare "Page: … Cart: …" list unverified).<br>• After a tool result, the API returns Mila's reply text in one burst (measured with and without fallbacks), so for tool turns the first text comes 3 to 6 s after sending; cards come earlier. Left for C7 | Claude, C2 |

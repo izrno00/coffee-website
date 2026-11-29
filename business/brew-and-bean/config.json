@@ -35,9 +35,32 @@
       "offline": "You seem to be offline. Check your connection and try again.",
       "rateLimited": "That's a lot of questions in a short time. Please try again {retryAfter}.",
       "sessionCap": "We've reached the chat limit for today. The team is happy to help with anything else through the Contact page.",
+      "budget": "I'm taking a short break right now. The team is happy to help through the Contact page.",
       "verifyFailed": "We couldn't verify your browser. Please reload the page, or reach us through the Contact page.",
       "refusal": "Sorry, I can't help with that one. Is there anything coffee-related I can do for you?",
       "fallbackIntro": "I'm in quick answers mode right now, so my replies are a bit simpler than usual. Pick a topic below or ask a short question."
+    },
+    "ui": {
+      "launcher": "Chat with {name}",
+      "unread": "New message",
+      "minimize": "Minimize chat",
+      "close": "Close chat",
+      "dismiss": "Dismiss",
+      "confirmClear": "Start a new chat? This clears the conversation.",
+      "startOver": "Start over",
+      "cancel": "Cancel",
+      "typing": "{name} is typing…",
+      "jumpToLatest": "Jump to latest",
+      "inputLabel": "Message {name}",
+      "placeholder": "Type your message…",
+      "send": "Send",
+      "sending": "Sending…",
+      "offline": "You're offline",
+      "limitReached": "Chat limit reached",
+      "rateWait": "You can send again in {time}",
+      "retry": "Retry",
+      "contactPage": "Go to Contact page",
+      "reloadPage": "Reload page"
     }
   },
   "theme": {
