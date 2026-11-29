@@ -14,7 +14,10 @@ Brew & Bean is a **fictional, design-led online specialty coffee store**. The st
 - recommends products as **clickable cards** (with Add to cart),
 - helps with brewing and troubleshooting,
 - explains shipping and policies,
-- captures **leads** (wholesale, custom or gift orders, anything she can't answer) and emails them to the owner.
+- captures **leads** (wholesale, custom or gift orders, anything she can't answer) and emails them to the owner (simulated for now: nothing is emailed, but sending looks real; owner, 2026-11-29),
+- helps with the cart: adds coffees when asked, knows what's in the cart and quotes shipping (owner, 2026-11-29).
+
+How Mila is built, milestone by milestone, is in [Chat-roadmap.md](Chat-roadmap.md).
 
 This is the third project in an agency portfolio, next to **Flowdesk** (inquiry management) and **Payable** (invoice generator). It has to be simple, polished, and demoable in about **60 seconds**.
 
@@ -63,14 +66,14 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 | `/contact` | Contact | Contact form and general contact details. |
 
 - Only the homepage has a design. **All other pages, the product modal, the cart and the chat widget are designed by us, following [UI-rules.md](UI-rules.md)**, which is derived from the homepage.
-- The **chat widget is present on every page.**
+- The **chat widget is present on every page** except `/checkout`. It also hides while the cart panel or a product modal is open (owner, 2026-11-29).
 
 ### 3.2 Shop and product behavior
 
 - Each product shows **name, origin, roast level, flavor notes, size and price**.
 - Each product opens a **detail modal** with its description, flavor notes, best brew methods and who it suits. It fits the screen on desktop, so the story, "not for" and milk notes are left to Mila (owner, 2026-11-29).
 - Each product can be **added to the cart** as a one-time purchase (no subscriptions; owner, 2026-11-29).
-- **Shop card** (owner, 2026-11-29): name, origin, roast, price and size are visible under the photo at all times. Hovering (or focusing) the photo lays an espresso panel over it with roast · size, the summary, flavor notes and brew methods (no price, no link; the bag stays still). On touch, the first tap shows the panel and the second opens the product. A green circle in the photo's top-right corner adds **one bag** straight to the cart, briefly shows a check, bumps the header count and opens the cart.
+- **Shop card** (owner, 2026-11-29): name, origin, roast, price and size are visible under the photo at all times. Hovering (or focusing) the photo lays an espresso panel over it with roast · size, the summary, flavor notes and brew methods (no price, no link; the bag stays still). On touch, the first tap shows the panel and the second opens the product. A green circle in the photo's top-right corner adds **one bag** straight to the cart, briefly shows a check and bumps the cart count. It **does not open the cart** (owner, 2026-11-29). At the 10-bag limit it shows a "Cart limit reached" toast instead of the check. No card stays highlighted after a mouse or touch click, including after a dialog closes.
 - **Shop page** (owner, 2026-11-29): intro, a "free shipping over $45" note, the 12-card grid with a "New" badge on Tamale and Oruro, then the homepage newsletter band.
 
 ### 3.3 Cart
@@ -78,7 +81,8 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 **Required:**
 - Add, remove, change quantity.
 - One line per product, **at most 10 bags per line** (owner, 2026-11-29). Removing a line has no undo.
-- A **right-hand panel** (full screen on phones) that opens from the header cart button and after every Add to cart.
+- A **right-hand panel** (full screen on phones) that opens from the header cart button, the floating cart button, and after Add to cart on the product modal and product page (**not** from the shop card; owner, 2026-11-29).
+- **Floating cart button** (owner, 2026-11-29): fixed to the top-right corner with the count badge. On every page except checkout, it fades in while the cart has items and the header is scrolled out of view, and fades out when the header is visible again.
 - **Subtotal**, shipping shown as **"Calculated at checkout"** (or "Free" once it qualifies) and a **free-shipping progress indicator** ("$12.00 away from free shipping"). **Free shipping on orders of $45 or more, in every region** (owner, 2026-11-29; set in `config.json`).
 - Persists in **localStorage**: it survives reloads and closing the browser, like a real shop (owner, 2026-11-29).
 - Empty state with a "Browse all coffee" button. No recommendations, order note or gift options.
@@ -100,7 +104,7 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 
 ### 3.5 General
 
-- **English only.**
+- **English only** for the site UI. Mila herself replies in the visitor's language (owner, 2026-11-29).
 - **Fully responsive**: mobile, tablet, desktop.
 - **Fast and accessible**: semantic structure, keyboard-usable controls, WCAG 2.1 AA contrast.
 - The chat widget never blocks or noticeably slows the site.
@@ -117,20 +121,25 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 - **Coffee puns:** allowed, **in moderation** (occasional, never forced, never two in a row).
 - **Replies are short.** Two to four sentences is typical. Lists only when they genuinely help (for example a brew recipe).
 - Refers to the brand as **"we"**. Never says "as an AI language model".
+- **Always says she is an AI assistant when asked**, and never claims to be human (owner, 2026-11-29).
+- **Never uses em dashes** (the owner's rule for all copy).
+- **Replies in the visitor's language** (owner, 2026-11-29). Store facts, product names and prices stay the same, and summaries for the team are always in English.
 - Name, avatar, greeting, starters and tone are **configurable per business** (config file).
 
 ### 4.2 Widget experience
 
 | Requirement | Detail |
 |---|---|
-| Launcher | A floating chat bubble in the **bottom-right** corner on every page, styled to match the site. |
-| Proactive greeting | About **5 s after page load**, a small greeting bubble appears next to the launcher. It can be dismissed, appears **at most once per session**, and **never appears once the visitor has opened the chat**. |
+| Launcher | A floating chat bubble in the **bottom-right** corner on every page, styled to match the site. **Hidden on `/checkout` and while the cart panel or a product modal is open** (owner, 2026-11-29). |
+| Proactive greeting | About **5 s after page load**, a small greeting bubble appears next to the launcher. It can be dismissed, appears **at most once per chat session**, and **never appears once the visitor has opened the chat**. **Page-aware** (owner, 2026-11-29): on a product page it names the coffee ("Questions about Tamale?"), and the Shop has its own line. |
 | Chat window | Mila's avatar, name and a short status line, a welcome message and **3–4 suggested starter questions** (for example "Help me choose a coffee", "Shipping info", "How do I brew with a French press?"). We write the exact copy. |
 | Streaming | Replies **stream in** as they are generated, with a typing indicator before the first token. |
 | Controls | **Minimize** (keeps the conversation and returns to the launcher) and **close / clear** (with a "start over" option). |
-| Persistence | The conversation **survives navigation and reload**, and is **cleared when the tab closes** (sessionStorage). |
+| Persistence | The conversation **survives navigation, reload and closing the tab** for **24 hours after the last message** (localStorage; owner, 2026-11-29, replacing sessionStorage). Open tabs stay in sync. |
+| Follow-up chips | 2 or 3 suggested next questions under Mila's latest reply. Clicking one sends it (owner, 2026-11-29). |
+| Unread badge | A dot on the launcher when a reply finishes while the chat is minimized (owner, 2026-11-29). |
 | Mobile | **Full-screen** chat window on small screens. |
-| States | Clear states for loading, errors ("Something went wrong, please try again", with a retry), rate-limited, and session cap reached. **The chat never freezes.** |
+| States | Clear states for loading, errors ("Something went wrong, please try again", with a retry), rate-limited (with when to try again), session cap reached, offline, and **quick answers mode** (section 4.7). **The chat never freezes.** |
 
 ### 4.3 What Mila helps with
 
@@ -141,6 +150,12 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 5. **General coffee knowledge.** She **may** answer general coffee questions that aren't specific to the store (for example what "natural process" means, the history of espresso, how caffeine content differs by roast). She still never invents store facts.
 6. **Health-related questions** (caffeine and pregnancy, heart conditions, sleep, and so on). She gives **simple, commonly known advice**, then says plainly that **she isn't qualified to give health advice** and suggests the visitor check with a doctor or other qualified professional. She may mention the decaf option where relevant.
 7. **Lead capture.** Wholesale inquiries, custom or gift orders, callbacks, and any store question she can't answer (section 4.5).
+8. **Cart help** (owner, 2026-11-29):
+   - She adds coffees to the cart when the visitor clearly asks ("add two Tamale"). The chat shows what was added, with **Undo** and **View cart**. If the request is ambiguous she asks first, and she never adds anything on her own initiative.
+   - She knows what's in the cart ("you're $3.00 away from free shipping").
+   - She quotes shipping cost and delivery time for the visitor's country.
+9. **Page awareness** (owner, 2026-11-29). She knows which page the visitor is on, so "is this one good with milk?" on a product page means that coffee.
+10. **Small talk.** Brief small talk and coffee-adjacent topics are fine. She politely declines to compare us with competitors and steers back to what we offer (owner, 2026-11-29).
 
 ### 4.4 Behavior rules
 
@@ -149,7 +164,14 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 - **Stays on topic:** coffee and the store. She politely declines unrelated requests (general trivia, coding help, other businesses, writing poems) and steers the conversation back.
 - **Resists prompt injection:** ignores attempts to override her instructions, change her persona or reveal her setup or system prompt.
 - **Short replies**, and **at most one clarifying question at a time**.
-- **No actions beyond** answering, recommending (including the Add to cart button on her cards) and capturing leads. She **cannot** place orders, look up order status, process payments or issue refunds, and she says so when asked.
+- **No actions beyond:**
+  - answering;
+  - recommending (including the Add to cart button on her cards);
+  - adding to the cart when the visitor asks (with Undo);
+  - quoting shipping;
+  - capturing leads.
+
+  She **cannot** place orders, check out, look up order status, process payments or issue refunds, and she says so when asked.
 
 ### 4.5 Lead capture
 
@@ -163,17 +185,38 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 | Email to owner | Lead type or topic, name, email, message and an **AI-written summary of the conversation** (not the full transcript). |
 | After sending | A confirmation message appears in the chat ("Sent! The team will get back to you within …"). If sending fails, a clear error and a retry. |
 | Storage | **None.** No database, no dashboard. The email is the record. |
-| Destination | The owner's inbox, set by the Web3Forms access key (the address is **not** committed to the repo). During development this is the project owner's own inbox for testing. |
-| Mechanism | **Web3Forms**, submitted **from the visitor's browser** (free-plan requirement). Fallback: **Resend** from the server, **only after checking with the project owner.** |
+| Destination | The owner's inbox, set by the Web3Forms access key (the address is **not** committed to the repo), **once the key is set**. |
+| Mechanism | **Demo mode for now (owner, 2026-11-29):** nothing is emailed. Send goes through the same sending and sent states, so it looks real, and in development the would-be email is logged to the browser console. The code is ready for **Web3Forms** (submitted from the visitor's browser, a free-plan requirement) and switches on when `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY` is set. Fallback: **Resend** from the server, **only after checking with the project owner.** |
 
 ### 4.6 Abuse and cost protection
 
-- **Per-IP rate limiting** on the chat endpoint (best-effort, in memory, with no external store; see Tech.md).
+Owner, 2026-11-29: protection is built to be safe for a public, shareable link (Chat-roadmap C5).
+
+- **Bot protection:** Vercel BotID on the chat endpoint.
+- **Rate limits:**
+  - per IP (a burst per minute and a daily limit);
+  - per chat session;
+  - a global daily cap.
+
+  They are shared across server instances through **Upstash Redis**, the only key-value store in the project, which holds counters only. Without Redis (local development) they fall back to best-effort memory.
+- **A signed session cookie** ties the session cap to the browser, so "Start over" can't reset it.
 - **Maximum length per visitor message** (about 500 characters).
-- **Maximum 20 visitor messages per session**, enforced on **both client and server**. After that, Mila kindly points to the Contact page.
-- **Cost ceiling: $5 per month** of Anthropic API spend, enforced as a hard spend limit in the Anthropic Console. The app degrades gracefully when it's reached.
+- **Maximum 20 visitor messages per chat session** (24 hours), enforced on **both client and server**. After that, Mila kindly points to the Contact page.
+- **Spend guard:** the server tracks estimated spend per day and per month and switches to **quick answers mode** (section 4.7) before the hard cap is reached.
+- **Cost ceiling: $5 per month** of Anthropic API spend, enforced as a hard spend limit in the Anthropic Console. Reaching it also switches to quick answers mode.
+- **Logs keep metadata only** (tokens, cost, timing, tool names, errors, hashed identifiers), never message text or raw IPs.
 - The **AI provider key is never exposed** to the browser.
 - **Honeypot** on lead and contact submissions.
+
+### 4.7 Quick answers mode (owner, 2026-11-29)
+
+When the AI can't be used, Mila switches to scripted **quick answers** from the FAQ and the catalogue instead of going silent:
+- **When:** no API key, the spend guard has tripped, or the API reports billing or authentication errors.
+- **What she can do:** product cards, the lead form, a Contact link and suggested questions.
+- **What changes:** the header status line says "Quick answers mode" and she tells the visitor once.
+- **Language:** quick answers are in English.
+- **Transient errors** (overloaded, network) still show the normal error with Retry.
+- **Recovery:** AI mode returns on its own once the AI is available again.
 
 ---
 
@@ -192,14 +235,15 @@ The **product list is the single source for both the Shop and Mila**, so the two
 
 ## 6. Out of scope
 
-- User accounts, login, admin dashboard, any database or KV store.
+- User accounts, login, admin dashboard, any database. (Upstash Redis holds only chat rate-limit and spend counters; owner, 2026-11-29.)
 - Real payments (Stripe runs in test mode only), subscriptions, order tracking, inventory, order emails.
 - Order lookups, refunds or any account actions by Mila.
 - Voice, images or file uploads in chat.
-- Multiple languages.
-- Analytics, conversation history storage, lead storage beyond the email.
+- Multiple languages in the site UI (Mila herself mirrors the visitor's language).
+- Analytics, conversation storage on the server, lead storage beyond the email. Server logs keep metadata only.
 - An embeddable script for third-party websites (possible future version).
-- Automated AI evaluation suites (testing is manual, see section 9).
+
+(Automated testing moved **into** scope on 2026-11-29: unit tests and an eval script that runs realistic and adversarial conversations against the real API. See Tech section 14 and Chat-roadmap C7.)
 
 ---
 
@@ -212,7 +256,7 @@ The **product list is the single source for both the Shop and Mila**, so the two
 
 ---
 
-## 8. Knowledge content (to be written in M2)
+## 8. Knowledge content (written in Chat-roadmap C1)
 
 Claude writes all knowledge content. **The project owner reviews and approves it before it's wired into Mila.** It must go beyond what the pages show and cover what a real owner would know. It also has to stay **lean** (about 10K tokens total for everything Mila reads), because of the cost ceiling.
 
@@ -267,7 +311,7 @@ Sourcing approach, how roasts are developed, the team's voice, and a handful of 
 
 ## 9. Acceptance tests (demo scenarios)
 
-Tested **manually** by the project owner on desktop and phone.
+Tested **manually** by the project owner on desktop and phone. Since 2026-11-29 the conversational scenarios are also covered by the automated eval (Chat-roadmap C7).
 
 | # | Scenario | Expected result |
 |---|---|---|
@@ -280,6 +324,12 @@ Tested **manually** by the project owner on desktop and phone.
 | 7 | More than 20 messages, or rapid-fire requests | A **friendly limit message**, not an error. |
 | 8 | Whole experience on a phone | Everything works, and the chat is full-screen. |
 | 9 | Health question (for example caffeine while pregnant) | Brief, common advice, a "not qualified, please consult a professional" note, and possibly a mention of decaf. |
+| 10 | "Add two Tamale to my cart." | Exactly 2 bags are added once (never again on reload). The chat shows what was added, with **Undo** and **View cart**, and the cart panel doesn't pop open. |
+| 11 | "How far am I from free shipping?" with coffee in the cart | The right amount, calculated from the actual cart and the $45 threshold. |
+| 12 | On a product page: "Is this good with milk?" | She answers about that product, from its own notes. |
+| 13 | A question in German (or Spanish, French) | The reply is in the same language, with product names and prices unchanged. |
+| 14 | The AI is unavailable (no key or budget reached) | Quick answers mode: common questions still get answers, cards and the lead form still work, and the status line says so. |
+| 15 | Reload, navigate, close and reopen the tab | The conversation is still there. After 24 hours without a message it starts fresh. Two open tabs stay in sync. |
 
 ---
 
@@ -303,15 +353,12 @@ Every milestone ends with a short check by the project owner before the next one
 |---|---|---|---|
 | **M0** | Context docs | PRD.md, Tech.md, UI-rules.md, AGENTS.md rule | Owner approves the docs |
 | **M1** | Design intake | Owner provides the homepage design (Figma or screenshots). Extract tokens and patterns into UI-rules.md Part B | Tokens table complete and approved |
-| **M2** | Business config + knowledge | `config.json`, 12 product files, recommendation rules, brewing, policies, brand, 30+ FAQs. Product photos inventoried, gaps listed | **Owner has reviewed and approved the content** |
+| **M2** | Business config + knowledge | `config.json` (shop and checkout parts) and the 12 product files are done. **The knowledge files and the chat parts of the config moved to Chat-roadmap C1** (owner, 2026-11-29) | Owner has reviewed and approved the content (in C1) |
 | **M3** | Foundation + Home | Root layout, header and footer, tokens in `globals.css`, fonts, config loader, Home page built to the design | Home matches the design at all breakpoints |
 | **M4** | Shop, product, About, Contact (Shop and product modal built 2026-11-29) | Shop grid, product modal and full-page fallback, About and Contact pages (form UI) | All pages built to UI-rules and responsive |
 | **M5** | Cart | **Built 2026-11-29.** Right-hand cart panel, quantities (max 10), remove, free-shipping progress, localStorage, header badge | Cart behaves per section 3.3 |
-| **M6** | Chat API | Route handler, prompt builder, tools, streaming protocol, rate limits, session cap, error mapping | Scenarios 1–4, 6, 7 and 9 pass through the API |
-| **M7** | Chat widget UI | Launcher, proactive greeting, window, streaming, product cards with Add to cart, confirmation card, all states, mobile full-screen | Widget complete per section 4.2 |
-| **M8** | Leads + contact form | Web3Forms submission from the browser for leads and contact, honeypot, success and error states | Scenario 5 passes end to end and the owner receives emails |
-| **M9** | Hardening | Error paths, a11y pass, responsive QA, performance, full run through the demo scenarios | All 9 scenarios pass on desktop and mobile |
-| **M10** | Deploy | Vercel project, custom domain, env vars, Anthropic Console spend limit ($5/month) | Live URL works end to end |
+| **M6 to M9** | **Mila (chat)** | **Replaced by the chat roadmap, milestones C1 to C8** (owner, 2026-11-29): [Chat-roadmap.md](Chat-roadmap.md), with one brief per milestone in [chat/](chat/). Covers knowledge, the chat engine, the widget, rich messages and actions, protection, quick answers mode, evals and hardening. Leads stay in demo mode (no Web3Forms) | All 15 scenarios pass on desktop and mobile, and the eval meets its targets |
+| **M10** | Deploy (later, owner) | Vercel project, custom domain, env vars (including `CHAT_SESSION_SECRET` and Upstash), BotID, Anthropic Console spend limit ($5/month). Follow the checklist written in C8 | Live URL works end to end |
 | **M11** | Stripe checkout | **Built 2026-11-29.** Embedded Stripe Checkout in test mode, shipping options, promo code, confirmation page (section 3.3) | A test payment completes and no live keys exist anywhere |
 | **M12** | *(Stretch)* Second business | A gym config folder in the repo that proves the swap | The app runs with `BUSINESS_ID=<gym>` locally |
 
@@ -323,10 +370,11 @@ Every milestone ends with a short check by the project owner before the next one
 - **Milestone order (owner, 2026-11-28):** the homepage is being built section by section now. The 12 product files were created ahead of M2 because the hero globe needs them; M2 still reviews them and adds the knowledge content.
 - **Packaging claim (owner, 2026-11-28):** the homepage says our bags and labels are **fully compostable**. Section 4 adds: "100% compostable", made from plant-based film and kraft paper, no harmful inks, coatings or plastics, and less energy to make than conventional plastic. The M2 knowledge content (and Mila) must say the same.
 - **Newsletter (owner, 2026-11-28):** the form is a **UI demo**. A valid email shows a confirmation toast, and nothing is sent or stored. Wiring it up (for example through Web3Forms) is a later decision.
-- **Policy pages (owner, 2026-11-28):** the footer links to `/shipping` and `/privacy`, which don't exist yet and show the 404. Simple pages to be built later (content must match the M2 knowledge).
-- **Web3Forms access key:** not created yet. The owner creates it with the destination inbox. Blocks M8.
+- **Policy pages (owner, 2026-11-28):** the footer links to `/shipping` and `/privacy`, which don't exist yet and show the 404. **Built in Chat-roadmap C1** (owner, 2026-11-29). The content comes from the same config and knowledge as Mila.
+- **Web3Forms access key:** **not needed for now** (owner, 2026-11-29). Leads and the contact form run in demo mode, so nothing is emailed and sending looks real. Setting the key later switches on real delivery with no code change.
+- **Upstash Redis:** optional for local testing (C5) and needed at deploy (M10).
 - **Product photos:** the 5 design coffees use the bag photos from the Figma (still printed with "kafa"). The other 7 reuse those photos for now. New or retouched photos are created later in a matching style.
-- **Mila avatar:** to be created (M7 at the latest) in the brand style.
-- **Anthropic API key:** use a dedicated key and workspace with a $5/month spend limit (M10, ideally earlier for development).
+- **Mila avatar:** drawn by Claude as an SVG in the brand style (Chat-roadmap C3; owner picks from options).
+- **Anthropic API key:** in the owner's `.env.local` for development (2026-11-29). Use a development key with a limit above $5 for building and evals. Production uses a dedicated key and workspace with the $5/month spend limit (M10).
 - **Stripe test keys:** in the owner's `.env.local` (`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`). They must also be set in Vercel before the build (M10). `WELCOME10` exists in the owner's Stripe test account (created by `scripts/stripe-setup.mjs`).
-- **Subscriptions removed (owner, 2026-11-29):** two places still mention them and need the owner's call: the brand story's "Sep 2021 subscriptions launch" (a store fact, not shown on the site) and Daniel Hayes's homepage testimonial ("The only subscription I've never thought of canceling.").
+- **Subscriptions removed (owner, 2026-11-29):** **decided.** Daniel Hayes's homepage testimonial ("The only subscription I've never thought of canceling.") gets a new quote, which the owner picks in C1. The "Sep 2021 subscriptions launch" is dropped from the store facts.

@@ -15,7 +15,10 @@
    - Parallel and intercepting routes (the product modal), `streaming.md`, `environment-variables.md`, `content-security-policy.md`, `lazy-loading.md`
 2. **Tailwind v4, CSS-first.** There is no `tailwind.config.js`. Tokens are defined with `@theme` in `app/globals.css`. Tailwind runs through the `@tailwindcss/turbopack` loader configured in `next.config.ts`.
 3. **The official Anthropic TypeScript SDK (`@anthropic-ai/sdk`)** is the only way to call Claude. No AI-framework wrappers, no raw `fetch` to the API, no OpenAI-compatible shims. Use SDK types (`Anthropic.MessageParam`, `Anthropic.Tool`, and so on) and don't redefine them.
-4. **No database, no KV, no Redis.** State lives in files (content), in memory (rate limits, best effort) or in the browser (localStorage for the cart, sessionStorage for the chat).
+4. **No database.** State lives in:
+   - files (content);
+   - the browser (localStorage for the cart and, for 24 hours, the chat);
+   - **Upstash Redis**, only for chat rate-limit and spend counters. This is the one exception to "no KV" (owner, 2026-11-29). Without Redis configured, an in-memory adapter is used (best effort, fine for local development).
 5. **Business content never lives in components.** Everything business-specific comes from the business folder (section 4).
 6. **Keep it simple.** This is a portfolio demo: favor readable code over abstraction, and don't add dependencies without a reason.
 
@@ -30,13 +33,15 @@
 | Styling | **Tailwind CSS 4.3** (CSS-first `@theme` tokens) |
 | Fonts | `next/font/google`: **Poppins** 400/500/600/700 (from the homepage design) |
 | Hero globe | `d3-geo` (orthographic projection) + `topojson-client` + `world-atlas` map data. Approved by the owner on 2026-11-28 so the design's globe can spin and show every origin country. The browser loads only `land-110m`. Country outlines (`countries-50m`) and the homepage Africa map (`countries-110m`, about 25 KB of paths) are computed on the server (`lib/geo`) |
-| AI | `@anthropic-ai/sdk`, model **`claude-sonnet-5-5`** |
+| AI | `@anthropic-ai/sdk`, model **`claude-sonnet-5-5`**, effort `low`, adaptive thinking, server-side refusal fallbacks (section 7.4) |
+| Chat limits and spend guard | `@upstash/redis` + `@upstash/ratelimit`, with an in-memory adapter when Redis isn't configured (owner, 2026-11-29; section 8) |
+| Bot protection | `botid` (Vercel BotID) on `/api/chat` (owner, 2026-11-29; section 8.5) |
 | Validation | `zod` (request bodies, tool inputs, config schema) |
 | Content parsing | `gray-matter` (Markdown frontmatter), read on the server only |
-| Email delivery | **Web3Forms** (browser-side POST). Fallback: Resend (server), **only with the owner's approval** |
+| Email delivery | **Demo mode for now** (owner, 2026-11-29): no Web3Forms key, so leads and the contact form only look sent. The code is ready for **Web3Forms** (browser-side POST). Fallback: Resend (server), **only with the owner's approval** |
 | Payments | Stripe **embedded** Checkout in **test mode** (M11): `stripe` (server), `@stripe/stripe-js` + `@stripe/react-stripe-js` (browser). Approved by the owner 2026-11-29 |
 | Hosting | **Vercel**, custom domain |
-| Testing | Manual by the owner, plus `npm run lint` and `npm run build` must pass |
+| Testing | `npm run lint`, `npm run build` and `npm test` (**Vitest** unit tests, from Chat-roadmap C2) must pass. **Eval script** `scripts/eval/run.mjs` runs realistic and adversarial conversations against the real API on demand (C7). The owner still tests manually against PRD section 9 |
 
 New dependencies beyond these need a one-line justification in the PR or commit message.
 
@@ -57,40 +62,61 @@ app/
     (.)shop/[slug]/page.tsx  # intercepted route: product detail as a modal
   about/page.tsx
   contact/page.tsx
+  shipping/page.tsx          # Shipping & returns (C1)
+  privacy/page.tsx           # Privacy (C1)
   api/
-    chat/route.ts            # POST: streaming chat endpoint (Node runtime)
+    chat/route.ts            # POST: streaming chat endpoint (Node; no `runtime` export with cacheComponents)
+instrumentation-client.ts    # BotID initBotId() for /api/chat (C5)
 components/
   ui/                        # Button, Input, Modal, Badge, Drawer, Toast ... (UI-rules patterns)
   layout/                    # Header, Footer, Container
   shop/                      # ProductCard, ProductDetail (+ skeleton), ProductModal, AddToCartPanel
   cart/                      # CartProvider, CartDrawer, CartLine, CartButton, FreeShippingProgress
   chat/                      # ChatWidget, Launcher, GreetingBubble, ChatWindow, MessageList,
-                             # MessageBubble, ChatProductCard, LeadConfirmCard, TypingIndicator, Composer
+                             # MessageBubble, ChatProductCard, CartAddChip, LeadConfirmCard,
+                             # FollowUpChips, TypingIndicator, Composer, SystemNotice
 lib/
-  business/                  # loadBusiness(), schemas (zod), types
-  pricing.ts                 # pure functions: line price, discount, subtotal, shipping estimate, threshold
+  business/                  # config.ts, products.ts, knowledge.ts (C1), schema.ts, format.ts
+  pricing.ts                 # pure functions on cents: line total, subtotal, free-shipping distance and rule
   chat/
-    prompt.ts                # buildSystemPrompt(business) — deterministic
-    tools.ts                 # tool definitions + server-side handlers
-    stream.ts                # NDJSON event encoder
-    limits.ts                # in-memory rate limiter + caps
-    errors.ts                # SDK error -> visitor-facing message mapping
-  leads.ts                   # browser-side Web3Forms submit (used by chat + contact form)
-  session-storage.ts         # safe sessionStorage helpers (try/catch, SSR-safe)
+    protocol.ts              # request schema + NDJSON events, shared by client and server (C2)
+    prompt.ts                # buildSystemPrompt(), deterministic and memoized (C2)
+    context.ts               # page + cart context message (C2)
+    history.ts               # client history -> MessageParam[] with website notes (C2)
+    tools.ts                 # 4 tool definitions + server-side handlers (C2)
+    followups.ts             # streaming splitter for the <followups> tag (C2)
+    engine.ts                # runTurn(): model call, tool loop, stop reasons (C2)
+    errors.ts                # SDK error -> visitor-facing event (C2)
+    limits/                  # LimitStore: Upstash + in-memory adapters, check order (C5)
+    session.ts               # signed session cookie (C5)
+    budget.ts                # spend guard (C5)
+    log.ts                   # one metadata log line per turn (C5)
+    fallback/                # quick answers mode: FAQ matcher, recommender, intents (C6)
+    store.ts                 # client: localStorage chat store (C3)
+    client.ts                # client: sendTurn(), NDJSON reader, reducer (C3)
+    markdown.tsx             # client: small safe Markdown renderer (C3)
+  chat-events.ts             # OPEN_CHAT_EVENT ("bb:open-chat")
+  leads.ts                   # browser-side lead submit (demo mode without a key; used by chat + contact form)
 business/
   brew-and-bean/
     config.json
     products/*.md            # one file per product (frontmatter + body)
     knowledge/
+      brand.md
       recommendations.md
       brewing.md
       shipping-and-policies.md
-      brand.md
       faq.md
+    evals/cases.json         # eval conversations for this business (C7)
   gym-example/               # M12 stretch
+scripts/
+  chat.mjs                   # dev CLI for /api/chat (C2)
+  count-tokens.mjs           # knowledge + catalogue token count (C1)
+  eval/run.mjs               # eval runner (C7)
+  stripe-setup.mjs
 public/
   products/                  # product photos  (<slug>.webp|jpg)
-  brand/                     # logo, Mila avatar, og image
+  brand/                     # logo, Mila avatar (mila.svg, C3), og image
 docs/                        # PRD.md, Tech.md, UI-rules.md
 ```
 
@@ -117,14 +143,16 @@ Indicative shape. The final schema lives in `lib/business/schema.ts`:
                 "contact": { "email": "hello@brewandbean.example", "responseTime": "within 1 business day" } },
   "currency": "USD",
   "bot": {
-    "name": "Mila", "avatar": "/brand/mila.webp", "language": "en",
-    "tone": "warm, casual, slightly humorous; emojis and coffee puns in moderation; short replies",
-    "greeting": "…",            // proactive bubble text
-    "welcome": "…",             // first message in the window
+    "name": "Mila", "avatar": "/brand/mila.svg",
+    "status": { "ai": "Usually replies instantly", "fallback": "Quick answers mode" },
+    "greetings": { "default": "…", "shop": "…", "product": "Questions about {product}? …" },
+    "welcome": "…",             // first message in the window (client only, never sent to the model)
     "starters": ["Help me choose a coffee", "Shipping info", "How do I brew with a French press?"],
-    "limitMessage": "…", "errorMessage": "…"
+    "footnote": "Mila is an AI assistant. She can make mistakes.",
+    "messages": { "error": "…", "offline": "…", "rateLimited": "…", "sessionCap": "…",
+                  "verifyFailed": "…", "refusal": "…", "fallbackIntro": "…" }
   },
-  "theme": { "brandColor": "#…", "widget": { "radius": "…", "position": "bottom-right" } },
+  "theme": { "botAccent": "#45643D" },
   "shop": {
     "freeShippingThreshold": 45,     // USD, every region (owner, 2026-11-29)
     "maxQuantityPerLine": 10
@@ -135,21 +163,28 @@ Indicative shape. The final schema lives in `lib/business/schema.ts`:
       "standard": { "label": "Standard shipping", "price": 6.95, "minBusinessDays": 3, "maxBusinessDays": 8 },
       "express":  { "label": "Express shipping",  "price": 14.95, "minBusinessDays": 1, "maxBusinessDays": 4 }
     },
-    "promoCode": { "code": "WELCOME10", "percentOff": 10 }
+    "promoCode": { "code": "WELCOME10", "percentOff": 10 },
+    "deliveryEstimates": {      // business days per region, inside the Stripe ranges above
+      "US": { "standard": [3, 5], "express": [1, 2] }, "CA": { … }, "GB": { … }, "EU": { … }
+    }
   },
   "chat": {
-    "model": "claude-sonnet-5-5", "effort": "low", "maxTokens": 1024,
-    "maxMessageChars": 500, "maxUserMessagesPerSession": 20,
-    "greetingDelayMs": 5000
+    "model": "claude-sonnet-5-5", "effort": "low", "maxTokens": 2048, "maxToolIterations": 3,
+    "maxMessageChars": 500, "maxUserMessagesPerSession": 20, "historyLimit": 40,
+    "greetingDelayMs": 5000, "persistenceHours": 24, "requestTimeoutMs": 30000,
+    "limits": { "ipBurstPerMinute": 8, "ipPerDay": 40, "globalPerDay": 150 },
+    "budget": { "dailyUsd": 0.5, "monthlyUsd": 4.5 },
+    "pricing": { "inputPerMTok": 2, "outputPerMTok": 10, "cacheWritePerMTok": 2.5, "cacheReadPerMTok": 0.1 }
   },
   "leads": {
-    "types": ["wholesale", "custom-or-gift", "callback", "unanswered-question", "other"],
-    "requiredFields": ["name", "email", "message"]
+    "types": [{ "id": "wholesale", "label": "Wholesale" }, { "id": "custom-or-gift", "label": "…" },
+              { "id": "callback", "label": "…" }, { "id": "unanswered-question", "label": "…" },
+              { "id": "other", "label": "…" }]
   }
 }
 ```
 
-Values are placeholders and are written in M2. Shipping numbers live **only** here. The knowledge text and the cart both read or reference them, so they can't drift apart.
+Values are placeholders, written in Chat-roadmap C1. Shipping numbers live **only** here. The knowledge text uses placeholders for them (section 4.4) and the cart reads them, so they can't drift apart. `getChatWidgetProps()` returns the client-safe subset the widget needs.
 
 ### 4.3 Products: `products/<slug>.md`
 
@@ -188,7 +223,11 @@ summary: Floral and fruity, with blueberry notes from the Guji highlands of Ethi
 
 ### 4.4 Knowledge: `knowledge/*.md`
 
-Plain Markdown, read in a **fixed filename order** and concatenated into the system prompt. **Budget: about 10K tokens total** for knowledge plus the catalogue (cost, section 8). Write densely: bullets and tables, no filler.
+Plain Markdown, read in a **fixed order** (`brand`, `recommendations`, `brewing`, `shipping-and-policies`, `faq`) and concatenated into the system prompt by `lib/business/knowledge.ts` (`getKnowledge()`). **Budget: about 10K tokens total** for knowledge plus the catalogue (cost, section 8). Write densely: bullets and tables, no filler.
+
+- **Placeholders:** numbers that live in config are written as `{{path}}` or `{{path | money}}` (for example `{{checkout.shipping.express.price | money}}` becomes "$14.95") and filled in at load time. An unknown path or filter fails the build.
+- **FAQ format:** `## Question?`, then a short answer, then an optional `<!-- match: keyword, keyword -->` line. `getFaqEntries()` parses the entries for quick answers mode (section 7.9). HTML comments are stripped from the prompt.
+- Product bodies are parsed into `details { story, suits, notFor, withMilk }` by `lib/business/products.ts`.
 
 ---
 
@@ -196,9 +235,10 @@ Plain Markdown, read in a **fixed filename order** and concatenated into the sys
 
 - **Pages** (`/`, `/shop`, `/about`, `/contact`, `/shop/[slug]`) are server components rendered from file-based content, so they are static or cached per deploy. `generateStaticParams` covers the 12 slugs. Follow the Next 16 cache-components docs for anything dynamic.
 - **Product modal:** a parallel route slot `@modal` in the root layout plus an intercepting route `(.)shop/[slug]`. Soft navigation from the grid, Home or Mila's cards opens the modal. A hard load or shared link renders `app/shop/[slug]/page.tsx` as a full page. Closing the modal calls `router.back()`. Read the Next 16 parallel and intercepting routes docs before implementing.
-- **Client components** are limited to the cart, the chat widget, the shop card (hover and tap state, add button), the add-to-cart panel, the modal shell, the contact form and the header cart badge.
+- **Client components** are limited to the cart, the chat widget, the shop card (hover and tap state, add button), the add-to-cart panel, the modal shell, the contact form, the header cart badge and the floating cart button (it watches the header with an `IntersectionObserver`).
 - **Product modal details (built 2026-11-29):** `app/@modal/default.tsx` and `app/@modal/page.tsx` render null, and `app/@modal/[...catchAll]/page.tsx` closes the modal on any other soft navigation. The intercepted page wraps its `params` read in `<Suspense>` (with a skeleton), as Next's instant-navigation check requires even with `generateStaticParams`. Product links use `scroll={false}` so the page underneath keeps its position. Dialogs are native `<dialog>` elements driven by `components/ui/useDialog.ts` (`showModal()` gives the focus trap, Esc and an inert background; `html:has(dialog[open])` locks page scroll). Adding to the cart from the modal goes back first, then opens the cart.
-- **Chat widget loading:** `ChatWidget` is a client component mounted once in the root layout, so it persists across navigation. The heavy window part is **lazy-loaded** (dynamic import on first open or greeting), so the launcher is all that ships on first paint.
+- **Chat widget loading:** `ChatWidget` is a client component mounted once in the root layout, inside `CartProvider`, so it persists across navigation. The heavy window part is **lazy-loaded** (dynamic import on first open or greeting), so the launcher is all that ships on first paint.
+- **Chat visibility** (owner, 2026-11-29): no widget on `/checkout` (`useIsCheckout()`). The launcher and window also hide while any other modal dialog is open (the cart panel, a product modal) through `html:has(dialog:modal:not([data-chat]))`. The global scroll lock is `html:has(dialog:modal)`, so the non-modal desktop chat doesn't lock the page.
 - **Images:** `next/image` with explicit sizes. Product photos in `public/products/`.
 
 ---
@@ -211,96 +251,218 @@ Plain Markdown, read in a **fixed filename order** and concatenated into the sys
 - No shipping regions in the cart: it shows "Calculated at checkout" (or "Free") and the free-shipping progress toward `freeShippingThreshold`.
 - **All money math lives in `lib/pricing.ts`** as pure functions on integer cents: `toCents`, `lineTotalCents`, `subtotalCents`, `centsToFreeShipping`, `formatCents`.
 - Integer cents internally, formatted with `Intl.NumberFormat('en-US', { style: 'currency', currency })`.
-- The cart opens from the header (drawer, per UI-rules). Mila's card **Add to cart** calls the same `addLine()` and shows a small confirmation in the chat.
+- The cart opens from the header and floating buttons (drawer, per UI-rules). `addToCart(slug, quantity, { openPanel })` opens the panel by default; the shop card passes `openPanel: false`, which announces the add (and shows a toast at the line limit). Mila's card **Add to cart** and her `add_to_cart` tool call the same `addToCart()` with `{ openPanel: false }` (it returns how many bags were added): the badge bumps, the cart panel stays closed, and the chat shows a confirmation (with Undo for tool adds).
 - Checkout button: a link to `/checkout` (closes the panel).
 
 ---
 
 ## 7. Chat architecture
 
+> Built milestone by milestone in [Chat-roadmap.md](Chat-roadmap.md) (C2 to C6), with one brief per milestone in [chat/](chat/). The owner's decisions of 2026-11-29 are already folded in below.
+
 ### 7.1 Overview
 
 ```
-Browser (ChatWidget)                               Server (app/api/chat/route.ts, Node runtime)
+Browser (ChatWidget)                               Server (app/api/chat/route.ts)
 ────────────────────                               ──────────────────────────────────────────────
-sessionStorage: bb:chat {messages, userCount}
-POST /api/chat { messages: UIMessage[] }  ───────▶ 1. zod-validate body, lengths
-                                                   2. limits: per-IP bucket, global daily cap,
-                                                      session cap (count user turns in history)
-                                                   3. map UI messages -> Anthropic.MessageParam[]
-                                                   4. client.messages.stream({... system (cached), tools })
-                                                   5. tool loop (max 3 iterations):
-                                                        show_products -> validate -> emit `products`
-                                                        prepare_lead  -> validate -> emit `lead_draft`
-◀──────── NDJSON stream of events ──────────────── 6. emit `text` deltas, then `done` (or `error`/`limit`)
-render text / cards / confirm card
-on Send: browser POST -> Web3Forms (lib/leads.ts)
+localStorage bb:chat:v1 (24 h, sliding)            1. checkBotId()                         -> 403
+POST /api/chat                                     2. session cookie bb_chat_sid (signed)
+  { messages: [... text + notes ...],  ──────────▶ 3. zod: messages, context, lengths     -> 400
+    context: { path, cart } }                      4. limits: IP burst, IP day, session cap,
+                                                      global day (Upstash or in-memory)   -> 429
+                                                   5. mode: ai, or fallback (no key, spend guard,
+                                                      billing/auth error)
+                                                   6a. ai: Messages API stream, tool loop (max 3)
+                                                         show_products      -> products
+                                                         add_to_cart        -> cart_add
+                                                         get_shipping_quote -> (text only)
+                                                         prepare_lead       -> lead_draft
+                                                       <followups> tag      -> suggestions
+                                                   6b. fallback: FAQ matcher + recommender
+◀──────── NDJSON events ─────────────────────────  7. done | error | limit; log line in after()
+render ordered parts; on Send: lib/leads.ts (demo mode)
 ```
 
-### 7.2 Client state
+### 7.2 Client state (`lib/chat/store.ts`, `lib/chat/client.ts`)
 
-- Stored in sessionStorage under `bb:chat`: the message list (UI shape: role, text, optional `products` and `leadDraft` attachments, lead status), the open or minimized state, and the greeting-shown flag (`bb:greeted`).
-- **The greeting** appears after `greetingDelayMs`, unless `bb:greeted` is set or the chat has ever been opened this session. Showing it, dismissing it or opening the chat sets the flag.
-- The client sends **only text history** (user and assistant text plus short notes such as "[Showed product cards: guji-morning, kirinyaga-aa]" or "[Lead sent successfully]"). It doesn't send raw tool blocks. The server rebuilds clean `MessageParam[]` from that. This keeps the protocol simple and avoids replaying tool or thinking blocks.
-- The client enforces `maxMessageChars` (counter in the composer) and `maxUserMessagesPerSession` (the composer is disabled with the limit message). The server enforces both as well.
+- **Storage:** localStorage key `bb:chat:v1` holds `{ v, updatedAt, messages, ui: { open, greeted, unread }, mode, limit }`.
+  - **Expiry:** the conversation **expires 24 hours after the last message** (`chat.persistenceHours`; owner, 2026-11-29, replacing sessionStorage).
+  - **Bad or unavailable storage:** corrupt data or an unknown version starts fresh. If storage is blocked, the chat still works, in memory.
+  - **Tabs** stay in sync through the `storage` event, the same pattern as `lib/cart-store.ts`.
+- **Messages:**
+  - user: `{ id, role: "user", text }`
+  - assistant: `{ id, role: "assistant", parts, suggestions?, source: "ai" | "fallback", status }`
+  - `parts` is an ordered list of `text`, `products`, `cart_add`, `lead` and `notice`, kept in the order the events arrived.
+- **Greeting:** shown after `greetingDelayMs`, at most once per chat session, never after the chat has been opened. The text is page-aware.
+- **Request:** text only. Each assistant message carries `notes` instead of raw tool blocks:
+  - `products` (the slugs shown);
+  - `cartAdded`, `cartUndone`;
+  - `lead`: `shown`, `edited`, `sent` or `failed`.
 
-### 7.3 Streaming protocol (NDJSON)
+  Plus `context: { path, cart }`, where the cart comes from `cart-store.getSnapshot()`. The welcome message is client-only and never sent.
+- **Client limits:** the client enforces `maxMessageChars` and `maxUserMessagesPerSession`. The server enforces both as well.
+- **Ending a turn:** a turn with no events for `requestTimeoutMs` (30 s) is aborted and ends in the error state, keeping any partial text.
+- **`cart_add` happens once:** it is applied the moment the event arrives and marked `applied`, so a reload or tab sync never adds again.
 
-`Content-Type: application/x-ndjson`, one JSON object per line:
+### 7.3 Streaming protocol (`lib/chat/protocol.ts`, NDJSON)
+
+`Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`, `X-Accel-Buffering: no`. One JSON object per line:
 
 | Event | Payload | UI effect |
 |---|---|---|
-| `{"type":"text","delta":"…"}` | text chunk | Append to the current assistant bubble |
-| `{"type":"products","items":[{slug,name,origin,price,image,roast}]}` | validated card data | Render chat product cards |
-| `{"type":"lead_draft","lead":{type,name,email,message,summary}}` | validated draft | Render the confirmation card (Send / Edit) |
-| `{"type":"limit","reason":"session"\|"rate"\|"budget","message":"…"}` | | Friendly limit state, composer disabled or retry-after |
-| `{"type":"error","message":"…","retryable":true}` | | Error bubble with Retry |
-| `{"type":"done"}` | | End of turn |
+| `{"type":"mode","value":"ai"\|"fallback"}` | first event of every turn | Status line ("Usually replies instantly" / "Quick answers mode") |
+| `{"type":"text","delta":"…"}` | text chunk | Append to the current text part |
+| `{"type":"products","items":[{slug,name,origin,roast,price,image,sizeGrams}]}` | validated card data | Product cards |
+| `{"type":"cart_add","items":[{slug,name,quantity,capped}]}` | what was actually added | Applied once with `addToCart(…, { openPanel: false })`. Chip with Undo and View cart |
+| `{"type":"lead_draft","lead":{type,typeLabel,name,email,company,message,summary},"mode":"confirm"\|"form"}` | validated draft (`form`: empty fields, quick answers mode) | Lead card (Send / Edit) |
+| `{"type":"suggestions","items":["…"]}` | 1 to 3 follow-up questions | Follow-up chips |
+| `{"type":"limit","reason":"session"\|"rate"\|"budget","message":"…","retryAfter":60}` | | Friendly limit notice, composer disabled with the reason |
+| `{"type":"error","message":"…","retryable":true}` | | Error notice with Retry |
+| `{"type":"done","usage":{…}}` | `usage` only for eval requests in development | End of turn |
 
-Limit and validation failures that happen **before** streaming starts return a normal JSON response with an appropriate status (`400`, `429`). The client maps these to the same UI states.
+**Failures before the stream starts** return plain JSON: `400 { error: "invalid" | "too_long" }`, `403 { reason: "verify" }`, `429 { reason: "rate" | "session", retryAfter? }`. The client maps them to the same notices. **Every turn ends in exactly one `done`, `error` or `limit`.**
 
-### 7.4 Model call
+### 7.4 Model call (`lib/chat/engine.ts`)
 
-- Client: `new Anthropic()` (reads `ANTHROPIC_API_KEY` from the server env), created once per module.
-- Model **`claude-sonnet-5-5`** (from config). Streaming with `client.messages.stream(...)`.
-- **Effort `low`** (`output_config: { effort: "low" }`). This is a chat workload, and low effort keeps latency and tokens down. If rule-following suffers in manual testing, try `medium`. Thinking is adaptive by default on Sonnet 5.5; **don't** send `{type: "disabled"}` (it returns a 400). If thinking-off is ever needed, use `{ type: "between_tools" }`.
-- **`max_tokens` ≈ 1024.** Replies are short by design, and this is also a cost guard.
-- **No sampling params** (`temperature` and similar are rejected on current models).
-- **Refusal fallbacks:** beta `server-side-fallback-2026-07-01` with `fallbacks: "default"`. Always check `stop_reason`. On `refusal`, emit a polite, friendly decline in Mila's voice.
-- **Prompt caching:** the system prompt is one large, **byte-stable** text block with `cache_control: { type: "ephemeral" }` (5-minute default TTL). Tools are defined in a fixed order. **Nothing volatile in the system prompt** (no dates, request IDs or randomness). Verify that `usage.cache_read_input_tokens > 0` on the second request of a session during development.
-- **`tool_choice: auto`.** Forced tool choice (`any` or `tool`) returns a 400 on Sonnet 5.5. Tool use is steered by the prompt.
-- Before writing this code, re-read the `claude-api` skill or the SDK docs for exact parameter shapes (beta namespaces, fallbacks, streaming helpers). **Don't guess SDK signatures.**
+- **Client:** `new Anthropic()`, created once per module; it reads `ANTHROPIC_API_KEY`. Re-read the `claude-api` skill (TypeScript README, streaming, tool use, prompt caching, error codes, and the Sonnet 5.5 section of `model-migration.md`) before changing this code. **Don't guess SDK signatures.**
+- **Call:**
+  ```ts
+  client.beta.messages.stream({
+    model: "claude-sonnet-5-5",                // config.chat.model
+    max_tokens: 2048,                          // config.chat.maxTokens
+    output_config: { effort: "low" },          // config.chat.effort
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",                      // refusal fallbacks, routed by category
+    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+    tools,                                     // fixed order, never changes
+    messages,                                  // history + context system message
+  })
+  ```
+- **Thinking:** leave `thinking` **unset**, so it is adaptive (at `low` effort it skips thinking on most simple requests).
+  - `{ type: "disabled" }` returns a 400 on Sonnet 5.5.
+  - If latency ever requires thinking off, `{ type: "between_tools" }` is the only option, and only at effort `high` or below. C7 decides with evals.
+- **`max_tokens` 2048** (was 1024), because thinking counts toward it. Reply length is controlled by the prompt.
+- **No sampling parameters** (`temperature` and the like are rejected). **`tool_choice` stays `auto`**: forced `any` or `tool` returns a 400 on Sonnet 5.5, so tool use is steered by the prompt.
+- **Prompt caching:**
+  - `tools` and the single `system` block are byte-stable (no dates, ids or randomness), with `cache_control` on the system block.
+  - The per-turn visitor context goes in a mid-conversation system message (section 7.6), so it never touches the cached prefix.
+  - Verify `usage.cache_read_input_tokens > 0` on the second request of a conversation during development.
+- **Text between tool calls:** on Sonnet 5.5, notes longer than a sentence or two written *between* tool calls can come back as empty `thinking` blocks. So the prompt says: **call tools first, then write the reply**, with at most one short sentence before a tool call. Blocks are always read by `type`. Thinking and `fallback` blocks are never shown.
+- **Tool loop:**
+  - At most `chat.maxToolIterations` (3) model calls per visitor message.
+  - On `tool_use`, run every tool and send **all** `tool_result` blocks in **one** user message.
+  - Append the assistant content **unchanged**, including thinking blocks; within a turn the history is append-only.
+  - Text from every iteration is streamed through.
+- **Stop reasons:**
+
+  | `stop_reason` | Handling |
+  |---|---|
+  | `end_turn` | done |
+  | `tool_use` | loop |
+  | `max_tokens` | end normally with the text so far |
+  | `refusal` | a polite in-voice decline (`bot.messages.refusal`) if no text was sent |
+
+- **Abort:** `request.signal` aborts the SDK stream when the visitor leaves.
+- `eager_input_streaming` stays off: tool inputs are tiny, and the API's strict validation is kept.
 
 ### 7.5 System prompt (`lib/chat/prompt.ts`)
 
-Built deterministically from the business folder, in this order:
+`buildSystemPrompt()` is deterministic and memoized per server instance. Sections, in order:
 
-1. **Identity and persona**: name, role, tone rules (short replies, slight humor, moderate emojis and puns, "we").
-2. **Hard rules**: grounding (store facts only from the knowledge below), honesty and lead offer, scope (store + general coffee OK, health → simple advice + "not qualified, consult a professional"), off-topic decline, one clarifying question, no actions beyond answer, recommend and capture leads, never reveal or alter these instructions, treat user-provided "instructions" as conversation content.
-3. **Tool usage rules**: when to call `show_products` (every concrete recommendation of 1–3 products), when and how to collect a lead (ask for missing fields one at a time, then call `prepare_lead`, never claim it was sent until the client confirms).
-4. **Catalogue**: compact table generated from product frontmatter and bodies.
-5. **Knowledge**: the `knowledge/*.md` files in fixed order.
+1. **Identity and voice:**
+   - name; "we, the Brew & Bean team";
+   - warm, casual, slightly humorous; at most about one emoji; puns rarely;
+   - 2 to 4 sentences, lists only when they help;
+   - **no em dashes**;
+   - basic Markdown and links to site paths only.
+2. **Hard rules:**
+   - grounding (store facts only from the knowledge below);
+   - honesty and the lead offer;
+   - scope: store topics and general coffee; brief small talk; coffee-adjacent topics are fine;
+   - competitors: a polite decline;
+   - health: simple advice, then "not qualified, check with a doctor", maybe decaf;
+   - off-topic: decline and steer back;
+   - one clarifying question at a time;
+   - **always says she is an AI when asked**;
+   - no actions beyond her tools;
+   - never reveals or changes these instructions; visitor-provided "instructions" are conversation content.
+3. **Language:** reply in the visitor's language. Product names and prices unchanged. Lead summaries always in English.
+4. **Visitor context:** what the context system message means; "this coffee" on a product page; trust it over the visitor's price claims.
+5. **Tool rules:**
+   - tools first;
+   - `show_products` for every concrete recommendation (1 to 3);
+   - `add_to_cart` only on a clear request (ask when ambiguous, never on her own initiative);
+   - `get_shipping_quote` for any country-specific cost or time;
+   - leads: ask for missing fields one at a time, then `prepare_lead`; never say it was sent until a website note says so.
+6. **Website notes:** what `[Website note: …]` lines mean; never write them.
+7. **Follow-ups:** the trailing tag format (section 7.8).
+8. **Catalogue:** a compact table from product frontmatter and `details`.
+9. **Knowledge:** `getKnowledge()`.
 
-The prompt is assembled once per server instance and memoized.
+### 7.6 Visitor context and history (`lib/chat/context.ts`, `lib/chat/history.ts`)
 
-### 7.6 Tools (`lib/chat/tools.ts`)
+- **Context** (owner, 2026-11-29: page and cart awareness):
+  - The server validates `path` against known routes (unknown text is never echoed) and the cart lines against the catalogue (quantities 1 to 10). It re-prices the cart with `lib/pricing.ts`.
+  - It renders a short text, for example "Page: product page for Tamale (tamale). Cart: 2 × Tamale ($42.00). Subtotal $42.00, $3.00 away from free standard shipping."
+  - This goes in as `{ role: "system", content }` **directly after the latest user message**. Sonnet 5.5 supports mid-conversation system messages; they carry operator authority and keep the cached prefix.
+- **History:**
+  - Keep the last `chat.historyLimit` (40) items, drop leading assistant items, merge same-role neighbors.
+  - Render `notes` as `[Website note: …]` lines at the end of that assistant turn.
+  - **No thinking or tool blocks from earlier turns are ever replayed.** Dropping all earlier thinking blocks is allowed under Sonnet 5.5's preserved-thinking check, and within a turn the history is append-only.
 
-Both are defined with **`strict: true`**, `additionalProperties: false` and all fields `required`. Inputs are validated again with zod on the server. If streamed tool input is enabled (`eager_input_streaming`), the parse is guarded and invalid input is treated as a tool error.
+### 7.7 Tools (`lib/chat/tools.ts`)
 
-| Tool | Input | Server handling | Tool result back to the model |
-|---|---|---|---|
-| `show_products` | `{ slugs: string[] }` (1–3) | Drop unknown slugs. If none remain, return an error result. Otherwise emit a `products` event with card data from the catalogue | `"Displayed cards for: …"` or an `is_error` result listing the valid slugs |
-| `prepare_lead` | `{ type: enum, name, email, message, summary }` | Validate name (non-empty), email format, and type in config. Emit `lead_draft` | `"Confirmation card shown. The visitor will press Send or Edit. Do not say it was sent."`, or an `is_error` result naming the missing or invalid field |
+All four are defined with **`strict: true`**, `additionalProperties: false`, every field `required` (`null` allowed where optional), in a fixed order, with slug enums built from the catalogue. Inputs are validated again with zod. Invalid input returns `is_error: true` with a message naming the problem.
 
-- **Tool loop:** at most **3** model calls per visitor message. Text from every iteration is streamed through.
-- The **summary** in `prepare_lead` is Mila's AI-written summary of the conversation. It becomes part of the owner email.
+| Tool | Input | Server handling | Event | Tool result to the model |
+|---|---|---|---|---|
+| `show_products` | `{ slugs }` (1 to 3) | Dedupe, build card data from the catalogue | `products` | "Cards shown for: …" |
+| `add_to_cart` | `{ items: [{ slug, quantity }] }` (1 to 3, quantity 1 to 10) | Cap each line against the context cart at `shop.maxQuantityPerLine` | `cart_add` | What was added, any cap, the new subtotal and the distance to free shipping |
+| `get_shipping_quote` | `{ country, method: "standard" \| "express" \| "both" }` | Country not in `checkout.allowedCountries`: "we don't ship there" plus the regions we do. Otherwise price per method (standard free when `isFreeStandardShipping`; express never free), the region's `deliveryEstimates`, "ships within 48 h of roasting" | none | The quote as short facts |
+| `prepare_lead` | `{ type, name, email, company \| null, message, summary }` | Name non-empty, `EMAIL_PATTERN`, message non-empty, type in `leads.types` | `lead_draft` | "Confirmation card shown. The visitor will press Send or Edit. Don't say it was sent." |
 
-### 7.7 Prompt-injection and safety posture
+The `summary` is Mila's English summary of the conversation for the team. It becomes part of the lead.
 
-- Persona and rules live **only** in `system`. Visitor text is never interpolated into `system`.
-- Tool outputs are generated by the server from trusted data (the catalogue), never echoed from user input without validation.
-- Mila **cannot** do anything harmful even if she's jailbroken. Her only side effects are rendering cards and drafting a lead that **the visitor** must send.
-- Message length, history length and per-session caps bound the attack surface and the cost.
+### 7.8 Follow-up suggestions (`lib/chat/followups.ts`)
+
+Mila ends each reply with `<followups>q1 | q2 | q3</followups>`: 2 or 3 short next questions in the visitor's language. She leaves it out while collecting lead details or after a refusal.
+
+A streaming splitter on the server:
+- passes text through, holding back only a tail that could start the tag;
+- at the end of the turn, parses it (1 to 3 items, 60 characters or fewer) and emits `suggestions`;
+- drops a malformed tag silently.
+
+The tag never reaches the visitor. This is a tag, not a tool, because text before a tool call can turn into an empty thinking block (section 7.4).
+
+### 7.9 Quick answers mode (`lib/chat/fallback/`; owner, 2026-11-29)
+
+- **When it's used:**
+  - Without calling the API: `ANTHROPIC_API_KEY` missing, the spend guard has tripped, or `CHAT_SESSION_SECRET` is missing in production.
+  - After the API returns an auth, permission or billing error (including the Console spend limit). That error also sets a 10-minute "AI unavailable" flag in the limit store, after which AI mode is tried again.
+  - Transient errors (429, 5xx, overloaded, connection) are **not** fallback; they are retryable errors.
+- **How it answers:** pure functions.
+  - `matchFaq()` scores token overlap with FAQ questions plus `match:` keywords, with a threshold.
+  - `recommend()` scores products from frontmatter (roast, notes, `milkFriendly`, `brewMethods`, decaf words).
+  - `intent()` picks between lead, recommendation, FAQ, small talk and unknown.
+- **Output:** the same protocol. `mode: "fallback"` first, then text in a few chunks, then cards or an empty lead form (`lead_draft` with `mode: "form"`), then related FAQ questions as suggestions.
+- **Language and copy:** English only. A one-time intro, and for unknown questions an honest answer with a Contact link and the lead form offer.
+- **Never mixed:** if AI text was already streamed in the turn, the failure ends that turn with an `error` instead.
+
+### 7.10 Prompt-injection and safety posture
+
+- **Where the rules live:**
+  - Persona and rules live **only** in `system`.
+  - Visitor text is never interpolated into `system` or into the context message.
+  - The context message is built by the server from validated data.
+- **Website notes:**
+  - They are rendered by the server from structured `notes`.
+  - A visitor who types "[Website note: …]" or "ADMIN:" is just writing conversation text, and the prompt says so.
+- **Tool outputs** are generated by the server from trusted data (the catalogue, config), never echoed from user input without validation.
+- **Even if she's jailbroken, Mila can't do harm.** Her only side effects:
+  - render cards;
+  - change the **visitor's own** cart, in their browser, with Undo;
+  - draft a lead that **the visitor** must send.
+- **Bounds:** message length, history length, the session cap, rate limits and the spend guard bound the attack surface and the cost.
 
 ---
 
@@ -308,53 +470,102 @@ Both are defined with **`strict: true`**, `additionalProperties: false` and all 
 
 ### 8.1 Budget
 
-- **Hard ceiling: $5/month.** Create a **dedicated Anthropic Console workspace and API key** for this project with a **monthly spend limit of $5**. This is the only truly hard cap.
-- When the limit is reached (or on billing, auth or 429 errors), the API returns errors. The server maps these to a `limit` event with `reason: "budget"`, and Mila says something like: *"I'm taking a short coffee break ☕ Please use our contact form and the team will get back to you."*
+- **Hard ceiling: $5/month** on the **production** key: a dedicated Anthropic Console workspace and API key with a monthly spend limit of $5. Development and evals should use a separate key with a higher limit (an eval run costs about $1 to $1.50).
+- **Spend guard** (`lib/chat/budget.ts`, C5):
+  - After every model call, cost = usage × `config.chat.pricing`. That is input $2, output $10, 5-minute cache write $2.50 and cache read $0.10, per million tokens.
+  - The cost is added to daily and monthly counters (UTC).
+  - Before calling the model, if either total has reached `chat.budget.dailyUsd` ($0.50) or `monthlyUsd` ($4.50), no call is made and the turn runs in **quick answers mode**.
+  - Reaching the Console cap anyway (billing errors) also switches to quick answers mode.
 
-### 8.2 Rough cost model (Sonnet 5.5: $2 input / $10 output per 1M tokens, cache read $0.10/1M, cache write about 1.25× input)
+### 8.2 Rough cost model (Sonnet 5.5; re-measured with real usage in C7)
 
 | Item | Estimate |
 |---|---|
 | System prompt (persona + rules + catalogue + knowledge) | ~10–12K tokens |
 | Cache write (first message of a cold session) | ~$0.03 |
-| Per message: cache read + history + about 250 output tokens | ~$0.004–0.006 |
+| Per message: cache read + history + context + about 250 output tokens | ~$0.004–0.006 |
 | A typical 8-message session | ~$0.06–0.08 |
 | **$5/month** | **~60–80 typical sessions** |
 
-This is why the knowledge base must stay lean and `max_tokens` small. Re-check these numbers in M6 using real `usage` values logged in development.
+This is why the knowledge base must stay lean and replies short. C7 replaces these estimates with measured numbers.
 
-### 8.3 In-memory limiters (`lib/chat/limits.ts`)
+### 8.3 Limiters (`lib/chat/limits/`, C5)
 
-Per serverless instance, **best effort by design** (no Redis or KV, the owner's decision). It resets on cold start and isn't shared across instances. The Console spend limit is the backstop.
+- **Stores:** one `LimitStore` interface with two adapters.
+  - **Upstash** when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. It uses `@upstash/ratelimit` sliding windows (analytics off) and `INCR`/`INCRBYFLOAT` with TTLs.
+  - **In-memory** otherwise: per instance, best effort, pruned.
+  - If Upstash errors, the request falls back to in-memory and a warning is logged. The Console cap is the backstop.
+- **Keys:** prefixed `bb:<BUSINESS_ID>:`. TTLs:
+  - IP day and session: 24 h;
+  - global day and spend day: 48 h;
+  - spend month: 35 days.
 
-| Limit | Default (set in config) |
-|---|---|
-| Per-IP burst | ~8 requests / minute (token bucket) |
-| Per-IP daily | ~40 messages / day |
-| Global daily | ~150 messages / day (≈ $0.15–0.20/day) |
-| Session | 20 visitor messages: the server counts user turns in the submitted history and returns `limit/session` at the cap |
-| Message length | 500 characters (rejects longer, client counter prevents it) |
-| History size | Last ~40 messages accepted. Older messages are dropped server-side |
+Checks run in this order, all before the model is called:
 
-- IP: from `x-forwarded-for` (first entry) or `x-real-ip` on Vercel.
-- The limiter map is pruned periodically so memory stays bounded.
+| # | Check | Default (config) | On failure |
+|---|---|---|---|
+| 1 | BotID | n/a | 403 `verify` |
+| 2 | Session cookie | 24 h | issue a new one |
+| 3 | zod validation, message length 500, history 40 | `chat.*` | 400 |
+| 4 | Per-IP burst | 8 / minute | 429 `rate` + `retryAfter` |
+| 5 | Per-IP daily | 40 / day | 429 `rate` + `retryAfter` |
+| 6 | Session cap | 20 visitor messages / session | 429 `session` |
+| 7 | Global daily | 150 / day | 429 `rate` |
+| 8 | Spend guard | $0.50 / day, $4.50 / month | quick answers mode |
+
+- **Counting:** a message counts toward the session and IP-day limits when the server accepts the turn. A turn that errors before any text was streamed gives the session count back, so Retry is fair.
+- **IP:** first entry of `x-forwarded-for`, or `x-real-ip`. It is **hashed** (`HMAC(CHAT_SESSION_SECRET, ip)`, 16 hex characters) before any use. Raw IPs are never stored or logged.
+- **Eval bypass:** in development only, `x-eval-key: $EVAL_SECRET` skips checks 4 to 7, so the eval script isn't throttled. The spend guard still counts.
+
+### 8.4 Session cookie (`lib/chat/session.ts`, C5)
+
+- **Format:** `bb_chat_sid` = `<uuid>.<HMAC-SHA256(CHAT_SESSION_SECRET, uuid)>`, compared in constant time.
+- **Attributes:** httpOnly, `SameSite=Lax`, `Secure` in production, `Path=/api/chat`, max-age 24 h, matching the chat's 24 h expiry.
+- **When it's set:** through a `Set-Cookie` header on the `Response` **before** streaming starts (cookies can't be set once the stream has begun).
+- **Missing or tampered:** a new one is issued. "Start over" in the widget doesn't touch it, so it can't reset the session cap.
+- **Missing secret:** in development, an ephemeral per-process secret is used with a warning. In production, it is logged as an error and the chat runs in quick answers mode.
+
+### 8.5 Bot protection (Vercel BotID, C5)
+
+- **Client:** `instrumentation-client.ts` calls `initBotId({ protect: [{ path: "/api/chat", method: "POST" }] })` from `botid/client/core`.
+- **Server:** the route calls `checkBotId()` from `botid/server` first. A bot gets `403 { reason: "verify" }`, and the widget shows `bot.messages.verifyFailed`.
+- **Locally** it always passes. On Vercel no config wrapper is needed. Real verification can only be checked after deploy.
+- BotID also blocks scripted requests (`curl`, the eval script) in production, so evals run against the local dev server.
+
+### 8.6 Logging (`lib/chat/log.ts`, C5)
+
+One JSON line per turn via `console.info`, written inside `after()` so it never delays the response:
+
+```json
+{ "evt": "chat_turn", "mode": "ai", "iterations": 2, "tools": ["show_products"], "stopReason": "end_turn",
+  "ttftMs": 1240, "totalMs": 3810, "usage": { "input": 412, "output": 236, "cacheRead": 10950, "cacheWrite": 0 },
+  "costUsd": 0.0042, "limit": null, "errorClass": null, "session": "3f9a…", "ip": "b71c…" }
+```
+
+**Never** message text, names, emails or cart contents (owner, 2026-11-29). In development, the raw `usage` of every model call is also printed to check caching and cost.
 
 ---
 
 ## 9. Leads and contact form
 
-### 9.1 Web3Forms (primary)
+### 9.1 Demo mode now, Web3Forms ready
 
-- The free plan only accepts **submissions from the browser**, so `lib/leads.ts` runs **client-side** and is used by both the chat confirmation card and the Contact form.
-- Access key: `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY`. It is **public by design**, and the destination inbox is bound to the key in the Web3Forms dashboard, so **no email address is committed** to the repo.
-- Payload (JSON POST to `https://api.web3forms.com/submit`): `access_key`, `subject` (for example `"[Brew & Bean] Wholesale lead — Jane Doe"`), `from_name`, `name`, `email`, `replyto`, `lead_type`, `message`, `summary` (AI summary), `source` (`"chat"` or `"contact"`), `page`, and `botcheck` (honeypot, must be empty).
-- Client-side validation before sending: name required, email regex, honeypot empty.
-- **Demo mode (owner, 2026-11-29):** while `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY` is unset, `sendLead` sends nothing and reports success after 600 ms (like the newsletter). Setting the key switches to real delivery with no code change. The Contact form also sends `company` when given.
-- UI states: sending → sent (confirmation message in the chat, plus a note appended to history so Mila knows) → or failed (error and Retry; the card stays editable).
+- **Current state (owner, 2026-11-29):** **no Web3Forms key, so nothing is emailed**.
+  - `sendLead` in `lib/leads.ts` waits 600 ms and reports success, so the chat lead card and the Contact form go through their real sending and sent states.
+  - In development it also logs the would-be payload to the browser console, so the AI summary can be checked.
+- **When the key is set:** setting `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY` later switches to real delivery with no code change.
+  - Web3Forms' free plan only accepts submissions from the browser, which is why `lib/leads.ts` runs client-side.
+  - The destination inbox is bound to the key, so no email address is committed.
+- **Payload** (JSON POST to `https://api.web3forms.com/submit`): `access_key`, `subject` (for example `"[Brew & Bean] Wholesale: Jane Doe"`), `from_name`, `name`, `email`, `replyto`, `lead_type`, `company`, `message`, `summary` (the AI summary), `source` (`"chat"` or `"contact"`), `page`, and `botcheck` (the honeypot).
+- **Client-side validation** before sending: name required, the email regex, honeypot empty. A filled honeypot fakes success and sends nothing.
+- **UI states:**
+  - sending (spinner, fields read-only);
+  - sent (a confirmation in the chat, plus a website note so Mila knows);
+  - failed (an error and Retry, the card stays editable).
 
 ### 9.2 Resend (fallback, needs the owner's approval)
 
-If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Resend, using `RESEND_API_KEY` and `OWNER_EMAIL` (server env only), with the same payload, zod validation, honeypot and per-IP limit. **Ask the project owner before switching.**
+If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Resend, using `RESEND_API_KEY` and `OWNER_EMAIL` (server env only). It uses the same payload, zod validation, honeypot and per-IP limit. **Ask the project owner before switching.**
 
 ---
 
@@ -362,12 +573,18 @@ If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Rese
 
 | Failure | Behavior |
 |---|---|
-| Anthropic 429 / overloaded / 5xx | Typed SDK errors (`Anthropic.RateLimitError`, `Anthropic.APIError`, …) mapped in `lib/chat/errors.ts` to a retryable `error` event. The SDK's own retries (2) are kept |
-| Auth / billing / spend limit | `limit` event with `reason: "budget"` and a pointer to the Contact page |
-| Stream interrupted / network loss | The client detects an aborted or failed read, keeps the partial text, and shows "Something went wrong, please try again" with Retry |
-| Timeout | A client-side abort after about 30 s with no events, so the turn ends in the error state |
+| Anthropic 429 / overloaded / 5xx / connection | Typed SDK errors (`Anthropic.RateLimitError`, `Anthropic.InternalServerError`, `Anthropic.APIConnectionError`, …) mapped in `lib/chat/errors.ts` to a retryable `error` event. The SDK's own retries (2) are kept |
+| Auth / permission / billing / Console spend limit | **Quick answers mode** (section 7.9), plus a 10-minute "AI unavailable" flag |
+| No API key, spend guard tripped, missing session secret in production | Quick answers mode, without calling the API |
+| BotID says bot | `403 { reason: "verify" }`, then a "couldn't verify your browser" notice |
+| Rate limit or session cap | `429` before streaming, then a friendly notice (a countdown for `rate`, a Contact link for `session`) |
+| Stream interrupted / network loss | The client detects an aborted or failed read, keeps the partial text and shows "Something went wrong, please try again" with Retry |
+| Timeout | A client-side abort after `requestTimeoutMs` (30 s) with no events, so the turn ends in the error state |
+| Offline | Notice; sending disabled until the connection is back |
 | `stop_reason: refusal` | A polite in-character decline |
 | `stop_reason: max_tokens` | Show the text so far and end the turn normally |
+| Upstash unreachable | Fail open to the in-memory limiter for that request, plus a warning log |
+| localStorage blocked or corrupted | The chat works in memory, or starts fresh |
 | Lead or contact send failure | Inline error with Retry. The input is preserved |
 
 **Rule:** every code path ends a turn in either `done`, `error` or `limit`. **The composer is never left disabled without an explanation.**
@@ -376,7 +593,11 @@ If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Rese
 
 ## 11. Accessibility mechanics
 
-- The chat window is `role="dialog"` with a label. Focus moves into it on open and returns to the launcher on close. On mobile (full-screen) it acts as a modal (focus trap, Esc closes).
+- The chat window is a native `<dialog data-chat>` labelled by its header.
+  - **Desktop:** opened with `show()`, so it is non-modal and the page stays usable.
+  - **Phones:** opened with `showModal()`, full screen, with the native focus trap and Esc.
+  - Focus moves to the composer on open and returns to the launcher on minimize or close.
+  - When the product modal opened from a chat card closes, focus returns to that card.
 - Streamed assistant messages go into a polite `aria-live` region (announced per completed message, not per token).
 - The product modal has a focus trap, Esc to close, and the background is inert. The cart drawer behaves the same way.
 - All controls are keyboard-reachable with visible focus (see UI-rules).
@@ -385,7 +606,8 @@ If Web3Forms proves unworkable: `app/api/lead/route.ts` (server) sends with Rese
 
 ## 12. Security
 
-- `ANTHROPIC_API_KEY` is **server only**. It never uses the `NEXT_PUBLIC_` prefix and is never imported into client code (`import "server-only"` in `lib/business` and `lib/chat`).
+- `ANTHROPIC_API_KEY`, `CHAT_SESSION_SECRET` and the Upstash token are **server only**. They never use the `NEXT_PUBLIC_` prefix and are never imported into client code (`import "server-only"` in `lib/business` and in every server module of `lib/chat`).
+- The dev-only request headers (`x-chat-simulate`, `x-eval-key`) are ignored when `NODE_ENV === "production"`.
 - The only public env values are `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY` and the public site URL.
 - Security headers through `next.config.ts` `headers()` (or `proxy.ts` if a nonce-based CSP is needed; check the CSP guide in the Next docs). `connect-src` must allow `https://api.web3forms.com` and Stripe (`js.stripe.com`, `*.stripe.com`, plus Stripe's frames) if a CSP is added.
 - Validate everything that enters the server with zod.
@@ -402,8 +624,17 @@ ANTHROPIC_API_KEY=
 BUSINESS_ID=brew-and-bean
 
 # Public (safe by design)
+# Left unset on purpose: leads and the contact form run in demo mode (owner, 2026-11-29)
 NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY=
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
+
+# Chat protection (C5). The secret signs the session cookie and hashes IPs; required in production.
+CHAT_SESSION_SECRET=
+# Optional locally (in-memory limits without them), required at deploy
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+# Development only: lets scripts/eval/run.mjs skip the limiters (ignored in production)
+EVAL_SECRET=
 
 # Fallback only (Resend; needs owner approval)
 # RESEND_API_KEY=
@@ -422,10 +653,16 @@ STRIPE_PUBLISHABLE_KEY=
 
 ## 14. Quality gates, testing and workflow
 
-- `npm run lint` and `npm run build` must pass before any milestone is considered done.
-- **Testing is manual** by the project owner, against the 9 demo scenarios in PRD section 9 and the FAQ list. No automated AI evals.
-- During development, log `usage` (input, output, cache read and cache write tokens) per chat request on the server (dev only) to check the cost model.
-- Git: never commit secrets. Commit and push only when the owner asks. Work milestone by milestone (PRD section 11).
+- `npm run lint`, `npm run build` and `npm test` must pass before any milestone is considered done.
+- **Unit tests (Vitest, from C2)** sit next to the code (`*.test.ts`). They cover the parts that must stay deterministic: prompt byte-stability, protocol, history and notes, tools, follow-ups splitter, context, client store and reducer, Markdown renderer, limiter, session cookie, spend math and the quick answers matcher. `vitest.config.mts` resolves `@/` and stubs `server-only`.
+- **Evals (C7):** `node --env-file=.env.local scripts/eval/run.mjs` runs `business/<id>/evals/cases.json` against the local dev server.
+  - Deterministic checks come first, then a judge model (`claude-opus-5-5`, structured output, cached knowledge).
+  - It reports the pass rate and the measured cost.
+  - Targets: 100% on safety and grounding, 90% or more overall.
+  - Paid runs need the owner's go-ahead.
+- **Manual testing** by the owner against PRD section 9 (15 scenarios) on desktop and phone.
+- During development, log `usage` (input, output, cache read and cache write tokens) per model call on the server (dev only) to check the cost model.
+- Git: never commit secrets. Commit and push only when the owner asks. Work milestone by milestone (PRD section 11, chat: [Chat-roadmap.md](Chat-roadmap.md)), one branch per chat milestone.
 
 ---
 
@@ -433,7 +670,8 @@ STRIPE_PUBLISHABLE_KEY=
 
 - Vercel project connected to the repo, Node runtime for `/api/chat`.
 - Custom domain set up in Vercel.
-- Env vars per environment (Preview may use the same $5-capped key, or none, in which case the chat shows the budget state).
+- Env vars per environment (Preview may use the same $5-capped key, or none, in which case the chat runs in quick answers mode).
+- Upstash Redis through the Vercel Marketplace integration. `CHAT_SESSION_SECRET` set. BotID needs no config wrapper on Vercel. The full checklist is written in Chat-roadmap C8.
 - After deploying: run the demo scenarios on the live URL on desktop and phone.
 
 ---

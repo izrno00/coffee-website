@@ -1,0 +1,138 @@
+# Brew & Bean: Mila chat roadmap
+
+> Status: **Approved by the owner 2026-11-29** · Last updated: 2026-11-29
+> Companion docs: [PRD.md](PRD.md) (what Mila must do, sections 4 and 9), [Tech.md](Tech.md) (how she is built, sections 7 to 10), [UI-rules.md](UI-rules.md) (A10, the widget).
+> Every milestone has its own brief in [chat/](chat/). One agent works on **one** milestone, reads its brief first and stops at the owner review.
+
+---
+
+## 1. How to use this roadmap
+
+1. Read [PRD.md](PRD.md), [Tech.md](Tech.md), [UI-rules.md](UI-rules.md), this file and your milestone brief, in that order.
+2. Build only what the brief lists. If you find something outside it, ask the owner or add it as a note for a later milestone. Don't build it.
+3. Finish with the brief's **Done when** checks, then stop for the **owner review**.
+4. After the owner approves:
+   - set the milestone's status and sign-off date in section 2;
+   - add any new decision to the decision log (section 8);
+   - update PRD, Tech or UI-rules where a decision changed.
+
+---
+
+## 2. Milestones
+
+| # | Milestone | Brief | Needs | Status | Owner sign-off |
+|---|---|---|---|---|---|
+| C1 | Knowledge base and business config | [C1-knowledge.md](chat/C1-knowledge.md) | none | Not started | |
+| C2 | Chat engine (API, no UI) | [C2-engine.md](chat/C2-engine.md) | C1 | Not started | |
+| C3 | Widget shell and conversation | [C3-widget.md](chat/C3-widget.md) | C2 | Not started | |
+| C4 | Rich messages and actions | [C4-rich-messages.md](chat/C4-rich-messages.md) | C3 | Not started | |
+| C5 | Protection, limits and logging | [C5-protection.md](chat/C5-protection.md) | C4 | Not started | |
+| C6 | Quick answers mode (scripted fallback) | [C6-fallback.md](chat/C6-fallback.md) | C5 | Not started | |
+| C7 | Evals and prompt tuning | [C7-evals.md](chat/C7-evals.md) | C6 | Not started | |
+| C8 | Hardening and handoff | [C8-hardening.md](chat/C8-hardening.md) | C7 | Not started | |
+
+- **Deployment** (Vercel, custom domain, production env vars) is **not** part of this roadmap; the owner deploys later (2026-11-29). C8 writes the deploy checklist.
+- PRD acceptance scenarios 1 to 15 (PRD section 9) are the yardstick for C2 to C8.
+
+---
+
+## 3. Architecture in one screen
+
+The full design is in [Tech.md](Tech.md) sections 7 to 10. This is the short version.
+
+```
+Browser                                          Server: app/api/chat/route.ts (POST)
+ChatWidget (root layout; only the launcher        1. checkBotId()                      -> 403
+on first paint, ChatWindow loads lazily)          2. signed session cookie (24 h)
+localStorage bb:chat:v1 (24 h)                    3. zod: messages, context, lengths   -> 400
+POST { messages, context: { path, cart } } ───▶   4. limits: IP burst and day, session, global day,
+                                                     spend guard (Upstash, or memory)  -> 429
+                                                  5. mode = ai | fallback
+                                                  6a. ai: Claude Sonnet 5.5, streamed, tool loop (max 3 calls)
+                                                  6b. fallback: FAQ matcher + product recommender
+◀──────── NDJSON events ────────────────────────  7. one metadata log line (after())
+renders ordered parts: text, product cards,
+cart chip, lead card, follow-up chips
+```
+
+- **Model:** `claude-sonnet-5-5` through `client.beta.messages.stream(...)`. Effort `low`, adaptive thinking (leave `thinking` unset), `max_tokens` 2048, server-side refusal fallbacks (`fallbacks: "default"`), no forced `tool_choice`, no sampling parameters.
+- **Caching:** `tools` and `system` never change between requests. The page and cart context goes into a **mid-conversation system message** right after the latest visitor message.
+- **History:** the browser sends text only. The server adds short `[Website note: …]` lines to Mila's earlier turns ("showed cards for …", "lead sent"). No thinking blocks are ever replayed from earlier turns.
+- **Tools:** `show_products`, `add_to_cart`, `get_shipping_quote`, `prepare_lead`. All strict, validated again with zod, and their only side effects happen in the visitor's own browser.
+- **Tools first:** on Sonnet 5.5, text written between tool calls can come back as empty thinking blocks. So Mila calls her tools first and writes her reply afterwards.
+- **Follow-up chips** come from a trailing `<followups>…</followups>` tag in Mila's final text. The server strips it from the stream and sends it as a `suggestions` event.
+- **Quick answers mode:** when the AI is unavailable (no key, spend guard, billing or auth errors), scripted answers from the FAQ and catalogue take over. They use the same protocol.
+
+---
+
+## 4. Rules for every milestone agent
+
+- **Read first:**
+  - The docs in section 1.
+  - The matching Next 16 guide in `node_modules/next/dist/docs/` before using any Next API (AGENTS.md).
+  - The `claude-api` skill before writing or changing any Anthropic SDK code. Don't guess SDK names or parameters.
+- **Content and styling:**
+  - Business content comes from `business/<BUSINESS_ID>/`, never from components (Tech 1.5).
+  - Styling uses token utilities only (UI-rules A2).
+- **Copy:** **No em dashes** in any copy: site copy, Mila's prompt and Mila's replies (owner rule). Propose all new copy to the owner before treating it as final.
+- **Tests:** unit tests ship with the code (Vitest from C2 on). `npm run lint`, `npm run build` and `npm test` must pass before a milestone is done.
+- **Git:** work on a branch per milestone (`chat/c1-knowledge`, `chat/c2-engine`, …). Commit and push only when the owner says so. Never commit secrets.
+- **Cost:** any run that calls the real API costs money. Keep test runs small and report what they cost.
+- **Wrap-up:** end with a short report for the owner: what was built, how it was checked, what's open, and screenshots for UI work.
+
+---
+
+## 5. Owner actions and prerequisites
+
+| When | Action |
+|---|---|
+| Before C2 | `ANTHROPIC_API_KEY` in `.env.local`: **done**. Recommended: use a development key with a limit above $5. Evals and tuning (C7) cost about $1 to $1.50 per full run, so keep the $5/month cap for the production key |
+| C1 | Review and approve the knowledge content, config copy, delivery estimates, testimonial quote and the two policy pages |
+| C3 | Pick Mila's avatar from the drafts |
+| Before C5 (optional) | Create a free Upstash Redis database and put `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in `.env.local`, so the shared limiter is tested locally. Otherwise it is first tested at deploy |
+| C7 | Approve the eval case set, the grading and the cost per run before the first paid run |
+| Deploy (later) | Follow the C8 deploy checklist |
+
+---
+
+## 6. Environment variables (added by this roadmap)
+
+| Name | Milestone | Where | Notes |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | C2 | server | Already set locally |
+| `CHAT_SESSION_SECRET` | C5 | server | Signs the chat session cookie and hashes IPs. Required in production |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | C5 | server | Optional locally; the in-memory adapter is used without them |
+| `EVAL_SECRET` | C5 / C7 | server, dev only | Lets the eval script skip the limiters. Ignored in production |
+| `NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY` | – | public | **Stays unset**: leads run in demo mode (owner, 2026-11-29) |
+
+---
+
+## 7. New dependencies
+
+| Package | Milestone | Why |
+|---|---|---|
+| `@anthropic-ai/sdk` | C2 | The only allowed way to call Claude (Tech 1.3) |
+| `vitest` (dev) | C2 | Unit tests for the parts that must stay deterministic: prompt, protocol, tools, store, limiter, fallback |
+| `@upstash/redis`, `@upstash/ratelimit` | C5 | Rate limits, the session cap and the spend guard shared across serverless instances |
+| `botid` | C5 | Vercel BotID: blocks scripted abuse of `/api/chat` |
+
+No Markdown library: `lib/chat/markdown.tsx` renders the small subset Mila uses.
+
+---
+
+## 8. Decision log
+
+Newest first.
+
+| Date | Decision | Source |
+|---|---|---|
+| 2026-11-29 | **Technical choices from the Claude API reference:**<br>• The visitor context goes in a mid-conversation system message, which keeps the cache prefix.<br>• Mila calls her tools first, because between-tool text can come back as empty thinking blocks.<br>• Follow-ups come from a trailing tag, not a tool.<br>• History is text only, which the preserved-thinking check allows.<br>• `max_tokens` is 2048, because thinking counts toward it.<br>• `eager_input_streaming` stays off: tool inputs are tiny, and strict validation stays on | Claude, approved with the plan |
+| 2026-11-29 | **Roadmap:** its own doc plus one brief per milestone, with an owner review after each. The website was committed and pushed first | Owner Q1 to Q3 |
+| 2026-11-29 | **Content:** Claude drafts all store facts for review. The Daniel Hayes testimonial is rewritten and the 2021 subscription launch is dropped from the store facts. `/shipping` and `/privacy` are built in C1 | Owner Q4 to Q6 |
+| 2026-11-29 | **Model:** Claude Sonnet 5.5 with the $5/month Console cap. When the AI is unavailable, scripted **quick answers mode** takes over | Owner Q7, Q8 |
+| 2026-11-29 | **Abilities:** Mila adds to the cart when asked, reads the cart, quotes shipping per country, and knows which page the visitor is on | Owner Q9, Q10 |
+| 2026-11-29 | **Language and scope:**<br>• Mila replies in the visitor's language. The UI stays in English.<br>• Brief small talk and coffee-adjacent topics are fine.<br>• Competitors get a polite decline.<br>• She always says she's an AI when asked | Owner Q11, Q12 |
+| 2026-11-29 | **Protection:** Upstash Redis for limits and the spend guard (the only KV in the project), a signed session cookie and Vercel BotID | Owner Q13 |
+| 2026-11-29 | **Quality and privacy:** Vitest unit tests plus an eval script against the real API. Server logs hold metadata only | Owner Q14, Q15 |
+| 2026-11-29 | **Widget:**<br>• SVG avatar drawn by Claude.<br>• Follow-up chips, page-aware greeting and an unread badge.<br>• The chat lives in localStorage for 24 h.<br>• The launcher is hidden on `/checkout` and while the cart or a product modal is open | Owner Q16 to Q19 |
+| 2026-11-29 | **Leads and deploy:** leads are not emailed, they only look sent (`sendLead` demo mode, no Web3Forms key). The Anthropic key is in `.env.local`. Deploy comes later | Owner Q20 |

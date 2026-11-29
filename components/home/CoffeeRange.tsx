@@ -81,7 +81,7 @@ export function CoffeeRange() {
 
         <Reveal className="mt-16 flex justify-center lg:mt-29.5">
           <ButtonLink href="/shop" variant="secondary" size="lg" className="w-full sm:w-90">
-            All coffees
+            All coffee
           </ButtonLink>
         </Reveal>
       </Container>

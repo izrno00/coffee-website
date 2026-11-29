@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import * as store from "@/lib/cart-store";
 import type { CartProduct } from "@/lib/business/schema";
 import { lineTotalCents, subtotalCents } from "@/lib/pricing";
@@ -27,8 +28,12 @@ type CartContextValue = {
   subtotalCents: number;
   freeShippingThreshold: number;
   maxQuantity: number;
-  /** Adds bags (capped at `maxQuantity` per line), then opens the cart. */
-  addToCart: (slug: string, quantity?: number) => void;
+  /**
+   * Adds bags (capped at `maxQuantity` per line) and returns how many were
+   * added. Opens the cart unless `openPanel` is false; then the change is only
+   * announced, with a toast if the line was already full.
+   */
+  addToCart: (slug: string, quantity?: number, options?: { openPanel?: boolean }) => number;
   setQuantity: (slug: string, quantity: number) => void;
   removeFromCart: (slug: string) => void;
   isOpen: boolean;
@@ -68,6 +73,10 @@ export function CartProvider({
   const lines = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   const [isOpen, setIsOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Feedback for adds that leave the panel closed. The id changes every time,
+  // so adding the same coffee twice is announced twice.
+  const [announcement, setAnnouncement] = useState({ id: 0, text: "" });
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const bySlug = useMemo(
     () => new Map(products.map((product) => [product.slug, product])),
@@ -86,23 +95,37 @@ export function CartProvider({
   );
 
   const addToCart = useCallback(
-    (slug: string, quantity = 1) => {
+    (slug: string, quantity = 1, { openPanel = true }: { openPanel?: boolean } = {}) => {
       const product = bySlug.get(slug);
-      if (!product) return;
+      if (!product) return 0;
 
       const current = store.getSnapshot().find((line) => line.slug === slug)?.quantity ?? 0;
       const next = Math.min(current + quantity, maxQuantity);
       store.setQuantity(slug, next);
 
       const added = next - current;
-      setNotice(
+      const message =
         added === 0
           ? `You already have the maximum of ${maxQuantity} bags of ${product.name}.`
           : next < current + quantity
             ? `Added ${added} of ${product.name}. That's the maximum of ${maxQuantity} bags per coffee.`
-            : `${product.name} added to your cart.`,
-      );
-      setIsOpen(true);
+            : `${product.name} added to your cart.`;
+
+      if (openPanel) {
+        setNotice(message);
+        setToast(null);
+        setIsOpen(true);
+      } else if (added === 0) {
+        setToast((last) => ({
+          id: (last?.id ?? 0) + 1,
+          tone: "warning",
+          title: "Cart limit reached",
+          text: message,
+        }));
+      } else {
+        setAnnouncement((last) => ({ id: last.id + 1, text: message }));
+      }
+      return added;
     },
     [bySlug, maxQuantity],
   );
@@ -126,9 +149,11 @@ export function CartProvider({
 
   const openCart = useCallback(() => {
     setNotice(null);
+    setToast(null);
     setIsOpen(true);
   }, []);
   const closeCart = useCallback(() => setIsOpen(false), []);
+  const closeToast = useCallback(() => setToast(null), []);
 
   const value = useMemo<CartContextValue>(
     () => ({
@@ -165,6 +190,10 @@ export function CartProvider({
     <CartContext value={value}>
       {children}
       <CartDrawer />
+      <p role="status" className="sr-only">
+        <span key={announcement.id}>{announcement.text}</span>
+      </p>
+      <Toast toast={toast} onClose={closeToast} />
     </CartContext>
   );
 }

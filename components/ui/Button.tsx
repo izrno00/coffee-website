@@ -11,7 +11,7 @@ const base =
 const variants: Record<Variant, string> = {
   // Leaf pill with milk text (hero CTA). Hover: accent-strong (B6).
   primary: "bg-accent text-on-inverse hover:bg-accent-strong active:bg-accent-strong",
-  // Grey pill with espresso text ("All coffees"). Hover: 8% darker (B6).
+  // Grey pill with espresso text ("All coffee"). Hover: 8% darker (B6).
   secondary:
     "bg-surface-muted text-inverse hover:bg-surface-muted-hover active:bg-surface-muted-hover",
   // Translucent milk pill on espresso (header).

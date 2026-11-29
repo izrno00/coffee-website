@@ -36,7 +36,11 @@ const ADDED_MS = 1500;
  * hovering (or focusing) the card lays an espresso panel over the photo with
  * the roast, summary, flavor notes and brew methods. On touch, the first tap
  * shows that panel and the second opens the product. The green circle adds
- * one bag to the cart.
+ * one bag to the cart without opening it.
+ *
+ * Focus only shows the panel for keyboard users, and pointer clicks drop
+ * focus, so a card never stays highlighted after a click or after a dialog
+ * closes.
  */
 export function ProductCard({
   product,
@@ -97,7 +101,7 @@ export function ProductCard({
         {/* Details panel: espresso over the photo (owner screenshot). */}
         <div
           data-theme="inverse"
-          className="absolute inset-0 flex flex-col justify-end bg-inverse/90 p-6 text-on-inverse opacity-0 transition-opacity duration-250 ease-out group-focus-within:opacity-100 group-hover:opacity-100 group-data-active:opacity-100 sm:p-8"
+          className="absolute inset-0 flex flex-col justify-end bg-inverse/90 p-6 text-on-inverse opacity-0 transition-opacity duration-250 ease-out group-has-focus-visible:opacity-100 group-hover:opacity-100 group-data-active:opacity-100 sm:p-8"
         >
           <p className="text-eyebrow font-medium uppercase text-on-inverse-muted">
             {product.roastAndSize}
@@ -136,7 +140,12 @@ export function ProductCard({
                 if (pointerType.current !== "mouse" && pointerType.current !== "keyboard" && !active) {
                   event.preventDefault();
                   setActive(true);
+                  return;
                 }
+                // Opening the product: reset the card. Keyboard clicks
+                // (detail 0) keep focus, so the closing modal can return it.
+                setActive(false);
+                if (event.detail > 0) event.currentTarget.blur();
               }}
               className="rounded-sm outline-none after:absolute after:inset-0 after:z-10 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-focus"
             >
@@ -157,9 +166,10 @@ export function ProductCard({
         type="button"
         data-theme="inverse"
         aria-label={`Add ${product.name} to cart`}
-        onClick={() => {
-          addToCart(product.slug);
-          setAdded(true);
+        onClick={(event) => {
+          if (addToCart(product.slug, 1, { openPanel: false }) > 0) setAdded(true);
+          setActive(false);
+          if (event.detail > 0) event.currentTarget.blur();
         }}
         className="absolute top-4 right-4 z-20 grid size-12 place-items-center rounded-full bg-accent text-on-inverse transition-colors duration-200 hover:bg-accent-strong"
       >

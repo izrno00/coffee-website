@@ -25,7 +25,7 @@ The project owner provides a design for the **homepage only** (Figma or screensh
 - Tokens live in `app/globals.css` under `@theme` (Tailwind v4, CSS-first). Name them by **role**, not by value: `--color-surface`, `--color-ink`, `--color-accent`, `--radius-card`, `--shadow-raised`.
 - Components use **token-based utilities only** (`bg-surface`, `text-ink`, `rounded-card`). **No raw hex values, no arbitrary values** (`[#3a2a1f]`, `[13px]`) in components. If you need one, it's a missing token: add it to Part B.
 - Spacing follows the scale in Part B (default assumption: a 4/8-pt scale).
-- The **chat widget's brand color** comes from `config.json` (`theme.brandColor`) and is exposed as a CSS variable (for example `--color-bot-accent`) so a different business can re-skin the widget without code changes. Its default value equals the site accent from Part B.
+- The **chat widget's brand color** comes from `config.json` (`theme.botAccent`) and is exposed as the CSS variable `--color-bot-accent` (it already exists in `globals.css`) so a different business can re-skin the widget without code changes. Its default value equals the site accent from Part B.
 - **Dark mode:** not in scope unless the homepage design includes it. Remove the starter `prefers-color-scheme: dark` block from `globals.css` in M3 unless the design calls for it.
 
 ### A3. Layout and responsiveness
@@ -101,45 +101,72 @@ Build each pattern from the homepage's look. Record the final specs in Part B.
 
 ### A10. Chat widget spec
 
-The widget is ours to design. It must look like it **belongs to the site**: same fonts, radii, shadows and colors, plus the configurable bot accent.
+The widget is ours to design. It must look like it **belongs to the site**: same fonts, radii, shadows and colors, plus the configurable bot accent. It is built in Chat-roadmap C3 and C4; the owner's decisions of 2026-11-29 are folded in below.
+
+**Visibility** (owner, 2026-11-29)
+- On every page **except `/checkout`**.
+- The launcher, greeting and window **hide while any other modal dialog is open**: the cart panel, a product modal. The rule is `html:has(dialog:modal:not([data-chat]))`. They come back when that dialog closes.
 
 **Launcher**
-- Fixed bottom-right, 24 px from the edges on desktop and 16 px on mobile. 56–64 px circle (or the homepage's button shape) with the chat icon or Mila's avatar.
-- `aria-label="Chat with Mila"`. It must not cover important page UI (account for the cart drawer and modal: hide the launcher or lower its z-index while they're open).
-- Optional small unread dot when the greeting is active.
+- Fixed bottom-right, 24 px from the edges on desktop and 16 px on mobile. A 56 to 64 px circle with Mila's avatar.
+- `aria-label="Chat with Mila"` (the name comes from config).
+- **Unread dot** when a reply finished while the chat was minimized or closed; it clears on open (owner, 2026-11-29).
+- On phones, toasts sit above the launcher so the two never overlap.
 
 **Proactive greeting bubble**
-- Appears next to or above the launcher about 5 s after load, once per session, and never after the chat has been opened.
-- Small card: Mila's avatar (24–32 px), one short line, a dismiss "×" (with an accessible label). Clicking the text opens the chat.
+- Appears next to or above the launcher about 5 s after load, at most once per chat session, and never after the chat has been opened.
+- **Page-aware text** (owner, 2026-11-29): on `/shop/<slug>` it names the coffee ("Questions about Tamale? …"); `/shop` has its own line; everywhere else, the default line. All copy is in config.
+- Small card: Mila's avatar (24 to 32 px), one short line, and a dismiss "×" with an accessible label. Clicking the text opens the chat.
 - Enters with a gentle fade and slide-up. It isn't announced aggressively (no focus steal).
 
 **Chat window**
-- Desktop or tablet: a floating panel about 380–400 px wide × 560–640 px tall (capped at the viewport minus margins), anchored bottom-right, using the card radius and raised shadow.
-- **Mobile: full-screen** (100dvh, safe-area insets respected, composer above the on-screen keyboard).
+- A native `<dialog data-chat>`.
+- **Desktop or tablet:** opened with `show()`, so it is non-modal and the page stays usable. A floating panel about 380 to 400 px wide × 560 to 640 px tall (capped at the viewport minus margins), anchored bottom-right, with the card radius and raised shadow. The global scroll lock is `html:has(dialog:modal)`, so this panel doesn't lock the page.
+- **Mobile: full-screen**, opened with `showModal()` (native focus trap and Esc): 100dvh, safe-area insets respected, composer above the on-screen keyboard.
+- **Persistence:** the conversation survives navigation, reload and closing the tab for **24 hours after the last message** (localStorage; owner, 2026-11-29). Open tabs stay in sync.
 - Anatomy, top to bottom:
-  1. **Header**: avatar, "Mila", a status line ("Usually replies instantly" or similar), minimize and close buttons.
-  2. **Message list**: scrolls, auto-scrolls to new content unless the visitor has scrolled up.
-  3. **Welcome message + starter chips** (only before the first visitor message): 3–4 chips that send the question when clicked.
-  4. **Composer**: auto-growing textarea (max about 4 lines), send button, character counter shown near the limit (500), disabled state with a reason.
+  1. **Header:** avatar, "Mila", a status line ("Usually replies instantly", or "Quick answers mode" in quick answers mode), minimize and close buttons. Close asks inline "Start a new chat? This clears the conversation." with **Start over** and **Cancel**. Starting over doesn't reset the server-side message cap.
+  2. **Message list:** scrolls, and auto-scrolls to new content unless the visitor has scrolled up (then a "jump to latest" control appears).
+  3. **Welcome message + starter chips** (only before the first visitor message): 3 or 4 chips that send the question when clicked.
+  4. **Composer:** auto-growing textarea (max about 4 lines), send button, a character counter shown near the limit (500), and a disabled state with a reason. Enter sends; Shift+Enter adds a line.
   5. **Footnote** (tiny, `small`): "Mila is an AI assistant. She can make mistakes." (This is required honesty. Keep it subtle.)
 
 **Messages**
 - Mila's messages: left-aligned, avatar on her first message in a group, a neutral surface bubble.
 - Visitor messages: right-aligned, accent-colored bubble (contrast checked).
-- Basic Markdown rendering (bold, lists, line breaks, links). No headings or images in bubbles.
+- A Mila message is an **ordered list of parts**: text, product cards, cart chip, lead card, notice. They show in the order they arrived, so "text, cards, more text" reads naturally.
+- Basic Markdown rendering (bold, lists, line breaks, links). No headings or images in bubbles. Internal links open the product modal or page without scrolling the page underneath.
 - Long words and URLs wrap.
 
 **Typing indicator**
-- Three dots in Mila's bubble position, shown from send until the first `text` event. Reduced-motion version: static "Mila is typing…".
+- Three dots in Mila's bubble position, shown from send until the first text arrives. Reduced-motion version: static "Mila is typing…".
 
 **Product card (in chat)**
-- Compact horizontal card: thumbnail (about 64 px), name, origin · roast, price, and an **Add to cart** button (`sm`) plus a "View" link that opens the product modal or page.
-- 1–3 cards stack vertically under Mila's message. After Add to cart, the button briefly shows "Added ✓", the header cart count updates, and the chat stays open.
+- Compact horizontal card: thumbnail (about 64 px), name, origin · roast, price.
+- An **Add to cart** button (`sm`) and a **View** link that opens the product modal (or the page on a hard load). When the modal closes, focus returns to the card.
+- 1 to 3 cards stack vertically under the text they belong to.
+- After Add to cart:
+  - the button briefly shows "Added ✓";
+  - the header cart count updates;
+  - **the cart panel doesn't open** and the chat stays open;
+  - at the 10-bag line cap, it says so.
+
+**Cart chip (when Mila adds to the cart; owner, 2026-11-29)**
+- A small inline confirmation: "Added 2 × Tamale to your cart", using the real quantity added and noting any cap.
+- Actions: **Undo** (restores the previous quantities) and **View cart** (opens the cart panel; the chat hides while it's open).
+- After Undo, the chip reads "Removed from your cart".
+- Mila only adds when the visitor clearly asks.
 
 **Lead confirmation card**
-- Distinct but on-brand (a subtle border or tinted surface). Title like "Ready to send to the team?", rows for Type / Name / Email / Message, then **Send** (primary) and **Edit** (secondary) buttons.
-- **Edit** makes the fields inline-editable (with validation) or sends a reply asking Mila to change them (decided in M7; inline editing is preferred).
-- States: idle → sending (button spinner) → sent (card collapses to "Sent ✓ — we'll reply within …") → failed (inline error + Retry).
+- Distinct but on-brand (a subtle border or tinted surface). Title like "Ready to send to the team?", rows for Type / Name / Email / Company (if given) / Message, then **Send** (primary) and **Edit** (secondary) buttons.
+- **Edit makes the fields inline-editable** (decided): visible labels, validation (name required, valid email, message required), errors linked with `aria-describedby`, then Save.
+- States: idle → sending (button spinner, fields read-only) → sent (card collapses to "Sent ✓ The team will reply within 1 business day.") → failed (inline error + Retry, input kept).
+- Leads are in **demo mode** (owner, 2026-11-29): nothing is emailed, but the states run exactly as above.
+- **Form mode:** in quick answers mode the same card opens empty and editable, so the visitor can fill it in directly.
+
+**Follow-up chips (owner, 2026-11-29)**
+- 2 or 3 suggested next questions under Mila's **latest** reply, once it has finished. Same pill style as the starter chips, 44 px targets.
+- Clicking one sends it. They disappear when the next message is sent.
 
 **System states**
 
@@ -147,10 +174,11 @@ The widget is ours to design. It must look like it **belongs to the site**: same
 |---|---|
 | Empty (new session) | Welcome message + starter chips |
 | Loading reply | Typing indicator |
-| Error | A small error bubble from Mila's side ("Something went wrong, please try again") + **Retry** button. The visitor's message stays |
-| Rate limited | Friendly line + when to try again. Composer disabled with a countdown or "try again in a minute" |
-| Session cap (20) | Mila's message pointing to the Contact page (a button link). Composer disabled with an explanation, plus a "Start a new chat" option only if it doesn't bypass the cap (the server still enforces it) |
-| Budget reached | "Mila is on a short coffee break" + Contact page link |
+| Error | A small error bubble from Mila's side ("Something went wrong, please try again") + **Retry** button. The visitor's message and any partial reply stay |
+| Rate limited | Friendly line + when to try again. Composer disabled with a countdown |
+| Session cap (20) | Mila's message pointing to the Contact page (a button link). Composer disabled with an explanation. "Start over" clears the view but doesn't lift the cap (the server enforces it) |
+| Quick answers mode | Status line "Quick answers mode" and a one-time intro message. Everything else looks the same (owner, 2026-11-29) |
+| Couldn't verify (bot check) | Short notice suggesting a reload, plus the Contact page link |
 | Offline | Inline notice. Sending disabled until the connection is back |
 
 ### A11. UI copy voice
@@ -185,7 +213,7 @@ The design's own palette frame: **espresso `#35281C` · oat `#E9E2DB` · milk `#
 |---|---|---|---|
 | `--color-background` | `#E9E2DB` (oat) | Default page background. Cream bands: coffee range, packaging, testimonials, footer | ink 16.4:1 · ink-muted 7.6:1 · accent as text 5.2:1 |
 | `--color-surface` | `#FDFDFD` (milk) | Cards, the white "features" band, the hero product popover, chat window, modal | ink 20.7:1 · ink-muted 8.4:1 |
-| `--color-surface-muted` | `#D9D4D3` | Segmented-control track, secondary button ("All coffees") | ink 14.3:1 · ink-muted 7.1:1 · espresso 9.7:1 |
+| `--color-surface-muted` | `#D9D4D3` | Segmented-control track, secondary button ("All coffee") | ink 14.3:1 · ink-muted 7.1:1 · espresso 9.7:1 |
 | `--color-inverse` | `#35281C` (espresso) | Dark bands (hero, recipe). Also the testimonial quote text on oat | on-inverse 14.0:1 · espresso on oat 11.1:1 |
 | `--color-inverse-raised` | `rgb(253 253 253 / 0.1)` | Pill and circle fills on espresso (header button, recipe "next" arrow) | white text on it 10.3:1 |
 | `--color-inverse-raised-hover` | `rgb(253 253 253 / 0.18)` | Hover state of `inverse-raised` (decision) | |
@@ -270,7 +298,7 @@ The design uses **no shadows on light surfaces**: cards are flat white on oat.
 | Pattern | Observed spec |
 |---|---|
 | Primary button | Leaf fill, white 16/700 text, pill, 56 h (16 px vertical padding), hero width 264 |
-| Secondary button | `surface-muted` fill, espresso 16/700 text, pill, 64 h, 360 w ("All coffees") |
+| Secondary button | `surface-muted` fill, espresso 16/700 text, pill, 64 h, 360 w ("All coffee") |
 | Inverse button | `inverse-raised` (white 10%) on espresso, white 16/700, pill, 44 h × 168 w (header) |
 | Icon button | 72 px circle with a 24 px chevron. Variants: outline (`border-strong` on light, `border-inverse` on dark), filled (accent with white icon on light, `inverse-raised` on dark) |
 | Segmented control | `surface-muted` track 64 h pill, 4 px inset; active thumb milk 56 h, label 16/700 ink; inactive label 16/500 ink-muted |
@@ -296,6 +324,9 @@ Record every choice made where the design was silent (newest first).
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-11-29 | **Owner:** the homepage "Our selection" button reads "All coffee" (was "All coffees"). | Owner request |
+| 2026-11-29 | **Owner (floating cart button, quiet add on Shop):**<br>• The shop card's add button no longer opens the cart: it shows its check and the count pops. Screen readers hear "… added to your cart."; at 10 bags a "Cart limit reached" toast shows instead (the toast gains a warning tone: caramel circle, espresso alert icon). The product modal and product page still open the cart.<br>• **Floating button:** 56 px `inverse` (espresso) circle, 24 px milk bag icon, 1 px `divider-inverse` ring, `shadow-raised`, the header's caramel count badge. Fixed top right: 16 px from the edges on phones, 24 px from 640 px. Hover: `inverse-raised` overlay. Focus ring milk, inside the circle.<br>• Shown on every page with the site header, only while the cart has items **and** the header is fully out of view. Fades, scales from 75% and drops 8 px over 200 ms (ease-out in, ease-in out). Hidden, it can't be focused.<br>• Shop card details panel: shows on hover, **keyboard** focus or a first tap. Mouse and touch clicks drop focus, so no card stays highlighted. | Owner answers |
+| 2026-11-29 | **Owner (chat widget, Chat-roadmap):**<br>• Hidden on `/checkout` and while the cart panel or a product modal is open.<br>• Page-aware greeting, unread dot on the launcher, follow-up chips under the latest reply.<br>• Cart chip with Undo when Mila adds to the cart; the cart panel never pops open from the chat.<br>• Inline editing on the lead card, plus an empty form mode for quick answers mode.<br>• Chat kept in localStorage for 24 h.<br>• The desktop chat is a non-modal `<dialog>`, so the global scroll lock becomes `html:has(dialog:modal)`.<br>• Mila’s avatar is a hand-drawn SVG (`public/brand/mila.svg`, C3).<br>Details in A10. | Owner answers |
 | 2026-11-29 | **Owner (checkout):**<br>• **Shell:** no site header, footer or cart button. An oat header with the logo (home) and "Back to cart" (shop + cart panel open); on the confirmation page it reads "Back to shop". Pages are `noindex`.<br>• **`/checkout`:** 960 px column: eyebrow "Checkout", h2-role h1 "Almost yours", one line ("Secure payment by Stripe. Your coffee is roasted to order and ships within 48 hours."), then the **test-mode notice**: `warning` (caramel) card, espresso text (6.7:1), alert icon, "Test mode: no real payment is taken. Use card 4242 4242 4242 4242, any future date and any CVC." and a "Copy card number" pill (`inverse` at 10%, shows a check and "Copied" for 2 s). Below it Stripe's form sits on a milk `radius-card` panel. Loading, empty, error and not-set-up states use the same milk panel with a 72 px oat icon circle.<br>• **Stripe's form** is styled by `branding_settings`: milk background, `accent` pill buttons, Montserrat (Stripe offers no Poppins; Montserrat is the closest geometric face).<br>• **Confirmation:** 720 px milk card: 56 px `accent` check circle, h1 "Thanks, {first name}! Your order is confirmed.", order number, item rows, subtotal / discount / shipping / total paid (h4-compact), "Shipping to" and "Contact" columns, primary "Continue shopping". | Owner answers |
 | 2026-11-29 | **Owner (product modal fits the screen):** the modal shows only **three facts** under the divider: Flavor notes, Best brewed with and Who it's for (Story, Not for and With milk are no longer shown; Mila still knows them). From 1024 px the oat photo panel has no minimum height and takes the height of the details column, so the whole modal fits the viewport with the same 32 px gap above and below. Spacing under the description tightened (24 px before the cart panel and around the divider, 20 px between facts). The full page `/shop/[slug]` shows the same content. | Owner request |
 | 2026-11-29 | **Owner (Shop, product modal, cart):**<br>• **Shop page:** light header; intro in columns 1 to 6 (eyebrow "Shop", h1 "All our coffees" in the display role, "Twelve single origins, roasted to order and shipped within 48 hours."), a milk card in columns 8 to 12 with a 56 px oat truck circle and "Free shipping on orders over $45". Grid 3 / 2 / 1 columns, 24 px gap, cards fade up in rows. The homepage newsletter band closes the page.<br>• **Card:** milk, `radius-card`, 3:4, bag inset 48 px top and bottom. Under it: 56 px country outline, name in h4 (24/32), "Origin · Roast" 16/500 muted, price 16/600 tabular and "250 g" small on the right. On hover or focus an `inverse` 90% panel fades in over the photo (250 ms) with eyebrow roast · size, summary 16/500, "Flavor notes" chips in `inverse-raised`, "Best brewed with". No price or link in it; the bag stays still. Touch: first tap shows it, second opens the product; tapping elsewhere hides it. "New" badge: caramel pill, espresso eyebrow text (6.7:1). Add button: 48 px `accent` circle, white bag-plus icon, top right; after adding it shows a check for 1.5 s.<br>• **Header badge:** caramel with an espresso number, 20 px, pops (300 ms scale) when the count changes. The owner asked for white on caramel; it measures 2.1:1, so the owner chose espresso.<br>• **Cart panel:** native modal `<dialog>`, 448 px from 640 px (full screen below), milk, `shadow-overlay`, espresso 60% backdrop, slides in from the right over 250 ms. Header "Your cart (n items)" + 44 px close; a notice strip on oat ("Tamale added to your cart.") in a live region; free-shipping text + 8 px bar (`accent` on oat); lines with a 72 × 96 oat thumbnail, a 44 px oat stepper (max 10, ends use `aria-disabled`) and a "Remove" text button with a trash icon; footer with Subtotal (h4-compact), Shipping, the primary "Checkout" button and a "Continue shopping" text button. Removing a line moves focus to the panel heading.<br>• **Product modal:** max 960 px milk panel, `radius-card`, pops in; full screen on phones. Photo on an oat panel on the left; eyebrow, h2 name, outline + region, price 24/32, description, a 56 px stepper + "Add to cart · $total", free-shipping line, then flavor notes, brew methods and the product file's Story / Who it's for / Not for / With milk. A skeleton of oat blocks shows while it streams in. The full page `/shop/[slug]` shows the same content in a milk card with an "All coffees" back link. | Owner answers |
@@ -316,7 +347,7 @@ Record every choice made where the design was silent (newest first).
 | 2026-11-28 | **Owner (fade-up on scroll, all homepage sections):**<br>• Content blocks rise 24 px and fade in over 700 ms (`--ease-reveal`, an ease-out curve), once, when about 20% of the block is on screen (`components/ui/Reveal.tsx`).<br>• The intro goes first; items in a row follow 120 ms apart, left to right. Below 640 px nothing is staggered, because stacked blocks enter one at a time.<br>• The hero is already on screen, so it plays the same fade-up on load in CSS (`animate-fade-up`), with the globe 120 ms after the text. This way it doesn't wait for hydration.<br>• Reduced motion: opacity fade only. Without JavaScript the content shows normally (`@media (scripting: enabled)`).<br>• After the fade, no transform is left, so no stacking context is added. | Owner answers |
 | 2026-11-28 | **Owner (section 3, Why Brew & Bean):**<br>• Copy: eyebrow "Why Brew & Bean", h2 "Experience what makes our coffee unique". Intro: "From sourcing, roasting and storage to packaging and sorting, every detail gets real care and attention." (No em dashes.)<br>• Features: Quality bean selection · **Compostable packaging** (a store fact, so the M2 knowledge content must agree) · Rare single origins, each with its own text.<br>• 3 columns from 640 px, stacked below with 40 px between.<br>• The English title needs ~870 px, so its box is the full content width instead of the design's 792 px, which keeps it on one line at 1440.<br>• The Figma icons are inline SVG components (`components/ui/feature-icons.tsx`). The design's five loose packaging vectors are combined into one 32 px icon at their exact Figma offsets. | Owner answers / design gap |
 | 2026-11-28 | **Owner (section 2, new flavors):**<br>• Presents Tamale and Oruro as our two "new flavors". Oruro moved to Rwanda so the design's Africa map fits both.<br>• Copy: eyebrow "New flavors", title "Two new flavors worth waking up for".<br>• Switching tabs slides the whole panel (bag, map, text, stats) out to the right and the next one in from the left, across the full viewport width in 600 ms. Arrow, Home and End keys switch tabs.<br>• Each stat icon circle gets a ring in 50% ink (`border-strong`; the owner raised it from 30%) covering its percentage, starting at 12 o'clock and going clockwise. When the panel comes into view or slides in, the ring draws and the number counts up over 0.8 s. | Owner answers |
-| 2026-11-28 | **Owner (section 2, our selection):**<br>• Cards show 1906, Ipanema and Varadero (featured and not new), each with its real country outline.<br>• On hover, keyboard focus or a first tap, the bag scales 1.6× from the top and moves down 120 px, so about half of it shows (500 ms).<br>• The card then scrolls (thin scrollbar and a "Scroll for details" pill) to reveal roast and size, the summary, flavor-note chips, brew methods, the price per 250 g and a "View coffee" link.<br>• Leaving the card scrolls it back to the top; on touch, tapping outside resets it. | Owner answers |
+| 2026-11-28 | **Owner (section 2, our selection):**<br>• Cards show 1906, Ipanema and Varadero (featured and not new), each with its real country outline.<br>• On hover, keyboard focus or a first tap, the bag scales 1.6× from the top and moves down 120 px, so about half of it shows (500 ms).<br>• The card then scrolls (thin scrollbar and a "Scroll for details" pill) to reveal roast and size, the summary, flavor-note chips, brew methods, the price per 250 g and a "View coffee" link.<br>• Leaving the card scrolls it back to the top; on touch, tapping outside resets it.<br>• Opening "View coffee" by mouse or touch also resets the card, so it's zoomed out when the modal closes (owner, 2026-11-29). By keyboard, focus returns to the link and the card stays open. | Owner answers |
 | 2026-11-28 | The Africa map is drawn in code (world-atlas 110m), once per page as an SVG symbol, so any African origin can be highlighted. The section intro uses the h2 token's 64 px line height, where the design shows 56 | Not in the design |
 | 2026-11-28 | **Owner:** the hero paragraph and the header nav links (desktop and mobile menu) use `on-inverse-muted` (70% milk, 7.7:1 on espresso) instead of the design's full milk. Nav links go to full milk on hover | Owner request; deviates from the Figma |
 | 2026-11-28 | **Owner (hero):**<br>• Logo is "brew & bean®" in the "kafa®" logo's exact font (Poppins SemiBold 27.75 px), letter spacing (−0.03 em), baseline, ® placement and color, generated as SVG outlines (`components/brand/Logo.tsx`). It is 182 × 45 instead of 73 × 45.<br>• Nav is Our Coffee (`/#our-coffee`) · About · Shop · Contact.<br>• The header pill "Subscribe" scrolls to `/#newsletter`.<br>• A 44 px round cart button sits left of it, with a hand-drawn icon and no icon library. | Owner answers |
@@ -384,7 +415,7 @@ Record every choice made where the design was silent (newest first).
 | # | Figma node | Section | Interactive parts | Proposed content mapping | Open decisions |
 |---|---|---|---|---|---|
 | 1 | `18:427` | Header + Hero | **Built 2026-11-28.** Nav, Subscribe, cart button (no action until M5), spinning globe with 12 origin dots and a popup | Eyebrow "One-of-a-kind coffee" · h1 "Exotic flavors in your cup" · CTA "Browse all coffee" → `/shop` · popup label "Country of origin" | — (see B6) |
-| 2 | `19:825` | New flavors + Our selection | **Built 2026-11-28.** Segmented tabs with a sliding panel, ring meters, hover/tap-to-zoom scrollable cards, "All coffees" → `/shop` | Tamale (Kenya) and Oruro (Rwanda) as new flavors; cards for 1906, Ipanema and Varadero | — (see B6) |
+| 2 | `19:825` | New flavors + Our selection | **Built 2026-11-28.** Segmented tabs with a sliding panel, ring meters, hover/tap-to-zoom scrollable cards, "All coffee" → `/shop` | Tamale (Kenya) and Oruro (Rwanda) as new flavors; cards for 1906, Ipanema and Varadero | — (see B6) |
 | 3 | `24:71` | Why Brew & Bean | **Built 2026-11-28.** Fade-up on scroll only | Eyebrow "Why Brew & Bean" · h2 "Experience what makes our coffee unique" · Quality bean selection · Compostable packaging · Rare single origins | — (see B6) |
 | 4 | `24:103` | Packaging | **Built 2026-11-28.** Accordion, one item always open, +/− morph | Eyebrow "Our packaging" · h2 "Kept fresh in 100% compostable packaging" · Eco-friendly · Zero toxic residue · Protects air and soil · Low emissions | — (see B6) |
 | 5 | `24:180` / `34:847` | Recipe | **Built 2026-11-28.** Clickable step circles with a gliding fill, sliding step text, prev/next, swipe | Caramel macchiato made with **Ipanema** (the milk-friendly Brazilian): 4 ingredients, 5 steps | — (see B6) |

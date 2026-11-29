@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CheckIcon, CloseIcon } from "./icons";
+import { AlertIcon, CheckIcon, CloseIcon } from "./icons";
 
 /** How long a toast stays before hiding itself. */
 const AUTO_HIDE_MS = 5000;
@@ -11,6 +11,8 @@ export type ToastMessage = {
   id: number;
   title: string;
   text: string;
+  /** "warning" swaps the green check for a caramel alert icon. */
+  tone?: "success" | "warning";
 };
 
 type ToastProps = {
@@ -19,8 +21,8 @@ type ToastProps = {
 };
 
 /**
- * Bottom-center confirmation toast (UI-rules A9, B6): milk card, green check,
- * close button, auto-hides after 5 s. The polite live region is always
+ * Bottom-center toast (UI-rules A9, B6): milk card, green check (or caramel
+ * warning icon), close button, auto-hides after 5 s. The polite live region is always
  * rendered so screen readers announce the toast when it appears.
  */
 export function Toast({ toast, onClose }: ToastProps) {
@@ -38,8 +40,12 @@ export function Toast({ toast, onClose }: ToastProps) {
           data-theme="light"
           className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-100 animate-pop-in items-start gap-3 rounded-sm bg-surface py-3 pr-2 pl-4 text-ink shadow-raised"
         >
-          <span className="mt-2.5 grid size-6 shrink-0 place-items-center rounded-full bg-accent text-on-inverse">
-            <CheckIcon />
+          <span
+            className={`mt-2.5 grid size-6 shrink-0 place-items-center rounded-full ${
+              toast.tone === "warning" ? "bg-warning text-inverse" : "bg-accent text-on-inverse"
+            }`}
+          >
+            {toast.tone === "warning" ? <AlertIcon /> : <CheckIcon />}
           </span>
           <p className="min-w-0 flex-1 py-2">
             <span className="block text-body font-bold">{toast.title}</span>

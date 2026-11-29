@@ -43,6 +43,16 @@ export function SelectionCard({ image, imageAlt, children }: SelectionCardProps)
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") ref.current?.scrollTo({ top: 0, behavior: "smooth" });
       }}
+      onClick={(event) => {
+        // Opening the coffee with a mouse or finger resets the card. Without the
+        // blur, the closing modal would focus the link again and keep the card
+        // zoomed. Keyboard clicks (detail 0) keep focus, so it can return (A8).
+        const link = (event.target as Element).closest("a");
+        if (!link || event.detail === 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        link.blur();
+        setActive(false);
+        ref.current?.scrollTo({ top: 0 });
+      }}
       onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 8)}
       className="group scrollbar-thin relative h-120 overflow-y-hidden rounded-card bg-surface focus-within:overflow-y-auto hover:overflow-y-auto data-active:overflow-y-auto"
     >
