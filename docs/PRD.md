@@ -179,7 +179,7 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 |---|---|
 | Triggers | Wholesale information, custom or gift order, callback request, or a store question Mila can't answer. |
 | Collected | **Name**, **email**, **message** (a short summary of what the visitor wants). Mila asks for missing details conversationally, one at a time. |
-| Confirmation | When the details are complete, Mila shows a **confirmation card** in the chat (lead type, name, email, message) with **Send** and **Edit** buttons. Nothing is sent until the visitor clicks **Send**. |
+| Confirmation | When the details are complete, Mila shows a **confirmation card** in the chat (lead type, name, email, company if given, message, and Mila's summary for the team, read-only) with **Send** and **Edit** buttons. Edit can change every field, the lead type too. Nothing is sent until the visitor clicks **Send** (owner, C4). |
 | Validation | Name is required. Email must be a valid format. Nothing is sent without both. |
 | Spam | A honeypot field on every submission. |
 | Email to owner | Lead type or topic, name, email, message and an **AI-written summary of the conversation** (not the full transcript). |

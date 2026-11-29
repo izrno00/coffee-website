@@ -73,8 +73,8 @@ components/
   shop/                      # ProductCard, ProductDetail (+ skeleton), ProductModal, AddToCartPanel
   cart/                      # CartProvider, CartDrawer, CartLine, CartButton, FreeShippingProgress
   chat/                      # ChatWidget, Launcher, GreetingBubble, ChatWindow, MessageList,
-                             # MessageBubble, ChatProductCard, CartAddChip, LeadConfirmCard,
-                             # FollowUpChips, TypingIndicator, Composer, SystemNotice
+                             # ChatProductCard, CartChip, LeadConfirmCard, TypingIndicator,
+                             # Composer, SystemNotice (follow-up chips live in MessageList)
 lib/
   business/                  # config.ts, products.ts, knowledge.ts (C1), schema.ts, format.ts
   pricing.ts                 # pure functions on cents: line total, subtotal, free-shipping distance and rule
@@ -253,7 +253,7 @@ Plain Markdown, read in a **fixed order** (`brand`, `recommendations`, `brewing`
 - No shipping regions in the cart: it shows "Calculated at checkout" (or "Free") and the free-shipping progress toward `freeShippingThreshold`.
 - **All money math lives in `lib/pricing.ts`** as pure functions on integer cents: `toCents`, `lineTotalCents`, `subtotalCents`, `centsToFreeShipping`, `formatCents`.
 - Integer cents internally, formatted with `Intl.NumberFormat('en-US', { style: 'currency', currency })`.
-- The cart opens from the header and floating buttons (drawer, per UI-rules). `addToCart(slug, quantity, { openPanel })` opens the panel by default; the shop card passes `openPanel: false`, which announces the add (and shows a toast at the line limit). Mila's card **Add to cart** and her `add_to_cart` tool call the same `addToCart()` with `{ openPanel: false }` (it returns how many bags were added): the badge bumps, the cart panel stays closed, and the chat shows a confirmation (with Undo for tool adds).
+- The cart opens from the header and floating buttons (drawer, per UI-rules). `addToCart(slug, quantity, { openPanel })` opens the panel by default; the shop card passes `openPanel: false`, which announces the add (and shows a toast at the line limit). Mila's card **Add to cart** and her `add_to_cart` tool call the same `addToCart()` with `{ openPanel: false, toast: false }` (it returns how many bags were added): the badge bumps, the cart panel stays closed, the add is announced, and the chat shows a confirmation (with Undo for tool adds). The chat skips the line-limit toast because its card or chip already says so (owner, C4).
 - Checkout button: a link to `/checkout` (closes the panel).
 
 ---
@@ -305,9 +305,10 @@ render ordered parts; on Send: lib/leads.ts (demo mode)
   Plus `context: { path, cart }`, where the cart comes from `cart-store.getSnapshot()`. The welcome message is client-only and never sent.
 - **Client limits:** the client enforces `maxMessageChars` and `maxUserMessagesPerSession`. The server enforces both as well. `sent` counts the visitor's messages in this chat session; Start over clears the messages but keeps `sent` and any limit (owner, C3). A Retry doesn't count twice.
 - **Limit states:** rate limits disable sending until `retryAfter` (notice "in 40 seconds", composer countdown "0:40"). The session cap holds until the chat expires. A budget limit without `retryAfter` pauses sending for 10 minutes (C3 choice; C6 replaces it with quick answers mode).
-- **Dev simulator:** in development only, the request carries `x-chat-simulate` from `localStorage["bb:chat:simulate"]` (set from the "dev" menu in the window). `lib/chat/simulate.ts` answers `slow`, `error`, `rate`, `session`, `budget`, `fallback`, `verify` or `hang` without calling the model. The route ignores the header outside development.
+- **Dev simulator:** in development only, the request carries `x-chat-simulate` from `localStorage["bb:chat:simulate"]` (set from the "dev" menu in the window). `lib/chat/simulate.ts` answers `slow`, `error`, `rate`, `session`, `budget`, `fallback`, `verify`, `hang`, and (C4) `cards`, `cart`, `lead` or `lead-form` without calling the model. The route ignores the header outside development.
 - **Ending a turn:** a turn with no events for `requestTimeoutMs` (30 s) is aborted and ends in the error state, keeping any partial text.
-- **`cart_add` happens once:** it is applied the moment the event arrives and marked `applied`, so a reload or tab sync never adds again.
+- **`cart_add` happens once:** the streaming tab adds the bags the moment the event arrives (`applyCartAdd` in `lib/chat/cart.ts`), then stores the part with what was really added and the quantity before (action `cart_applied`). The reducer never stores a raw `cart_add` event, so a reload or tab sync never adds again. **Undo** (`undoCartAdd`) takes away only the bags Mila added and never goes below the quantity before; bags the visitor added since stay (owner, C4).
+- **Lead cards:** the `lead` part stores the visitor's saved edits, `edited` and the send `status` (`idle`, `sending`, `sent`, `failed`; `lib/chat/lead.ts`). A card caught in `sending` by a reload comes back `idle`. Only the latest lead card in the chat can be sent; older unsent ones show as replaced (owner, C4).
 
 ### 7.3 Streaming protocol (`lib/chat/protocol.ts`, NDJSON)
 

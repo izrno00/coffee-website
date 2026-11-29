@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { abortTurn, configureClient, sendTurn } from "@/lib/chat/client";
@@ -7,6 +8,7 @@ import { fill } from "@/lib/chat/copy";
 import { activeLimit, isStreaming } from "@/lib/chat/state";
 import * as store from "@/lib/chat/store";
 import { formatCountdown } from "@/lib/chat/time";
+import { useCartOps } from "./CartChip";
 import { ChatHeader, SimulateMenu } from "./ChatHeader";
 import { Composer } from "./Composer";
 import { useChatState, useNow, useOnline } from "./hooks";
@@ -39,11 +41,13 @@ const PRODUCT_PATH = /^\/shop\/[^/?#]+\/?$/;
  */
 export default function ChatWindow({ id, config, open, isPhone, onMinimize }: ChatWindowProps) {
   const { bot, limits } = config;
+  const cart = useCartOps();
   configureClient({
     maxMessageChars: limits.maxMessageChars,
     maxUserMessagesPerSession: limits.maxUserMessagesPerSession,
     requestTimeoutMs: limits.requestTimeoutMs,
     messages: bot.messages,
+    cart,
   });
 
   const state = useChatState();
@@ -55,6 +59,28 @@ export default function ChatWindow({ id, config, open, isPhone, onMinimize }: Ch
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
   const onMinimizeRef = useRef(onMinimize);
+  const pathname = usePathname();
+  /** The View link that opened a product modal, and the page it was clicked on. */
+  const viewOrigin = useRef<{ link: HTMLAnchorElement; path: string } | null>(null);
+
+  // Back on the page where View was clicked (the product modal closed): focus
+  // that link again. useDialog's own focus return can't do it reliably: Safari
+  // doesn't focus links on click, and the chat was hidden while the modal was open.
+  useEffect(() => {
+    const origin = viewOrigin.current;
+    if (!origin) return;
+    if (pathname !== origin.path) {
+      // Went on to another page instead of back: forget the link.
+      if (!PRODUCT_PATH.test(pathname)) viewOrigin.current = null;
+      return;
+    }
+    viewOrigin.current = null;
+    const frame = requestAnimationFrame(() => {
+      if (document.querySelector("dialog:modal:not([data-chat])")) return;
+      if (origin.link.isConnected) origin.link.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname]);
 
   useEffect(() => {
     onMinimizeRef.current = onMinimize;
@@ -194,6 +220,11 @@ export default function ChatWindow({ id, config, open, isPhone, onMinimize }: Ch
 
       <MessageList
         bot={bot}
+        leadConfig={config}
+        onView={(link, href) => {
+          viewOrigin.current = { link, path: window.location.pathname };
+          onInternalLink(href);
+        }}
         messages={state.messages}
         open={open}
         canSend={!disabledReason}

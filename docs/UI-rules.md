@@ -157,20 +157,22 @@ The widget is ours to design. It must look like it **belongs to the site**: same
 
 **Cart chip (when Mila adds to the cart; owner, 2026-11-29)**
 - A small inline confirmation: "Added 2 × Tamale to your cart", using the real quantity added and noting any cap.
-- Actions: **Undo** (restores the previous quantities) and **View cart** (opens the cart panel; the chat hides while it's open).
-- After Undo, the chip reads "Removed from your cart".
+- Actions: **Undo** (takes away only the bags Mila added, never below the earlier quantity; bags the visitor added since stay; owner, C4) and **View cart** (opens the cart panel; the chat hides while it's open).
+- After Undo, the chip reads "Removed from your cart". When the line was already full, the chip says so with an alert icon and offers only View cart.
+- No "Cart limit reached" toast while the chat adds (owner, C4).
 - Mila only adds when the visitor clearly asks.
 
 **Lead confirmation card**
-- Distinct but on-brand (a subtle border or tinted surface). Title like "Ready to send to the team?", rows for Type / Name / Email / Company (if given) / Message, then **Send** (primary) and **Edit** (secondary) buttons.
-- **Edit makes the fields inline-editable** (decided): visible labels, validation (name required, valid email, message required), errors linked with `aria-describedby`, then Save.
+- Distinct but on-brand (a subtle border or tinted surface). Title "Ready to send to the team?", rows for Type / Name / Email / Company (if given) / Message / Summary for the team (read-only), then **Send to the team** (primary) and **Edit** (secondary) buttons (owner, C4).
+- **Edit makes the fields inline-editable** (decided): Type is a select, visible labels, validation (name required, valid email, message required), errors linked with `aria-describedby`, then Save or Cancel.
+- Only the latest lead card can be sent. An older unsent one reads "Replaced by a newer version below" (owner, C4).
 - States: idle → sending (button spinner, fields read-only) → sent (card collapses to "Sent ✓ The team will reply within 1 business day.") → failed (inline error + Retry, input kept).
 - Leads are in **demo mode** (owner, 2026-11-29): nothing is emailed, but the states run exactly as above.
 - **Form mode:** in quick answers mode the same card opens empty and editable, so the visitor can fill it in directly.
 
 **Follow-up chips (owner, 2026-11-29)**
 - 2 or 3 suggested next questions under Mila's **latest** reply, once it has finished. Same pill style as the starter chips, 44 px targets.
-- Clicking one sends it. They disappear when the next message is sent.
+- Clicking one sends it. They disappear when the next message is sent, and are disabled (like the starter chips) while sending is blocked (owner, C4).
 
 **System states**
 

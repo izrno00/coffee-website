@@ -6,12 +6,18 @@ import { ChevronDownIcon } from "@/components/ui/icons";
 import { fill } from "@/lib/chat/copy";
 import { Markdown } from "@/lib/chat/markdown";
 import { messageText, type AssistantMessage, type ChatMessage } from "@/lib/chat/state";
+import * as store from "@/lib/chat/store";
+import { CartChip } from "./CartChip";
+import { ChatProductCard } from "./ChatProductCard";
+import { LeadConfirmCard } from "./LeadConfirmCard";
 import { SystemNotice } from "./SystemNotice";
 import { TypingIndicator } from "./TypingIndicator";
-import type { BotConfig } from "./types";
+import type { BotConfig, ChatConfig } from "./types";
 
 type MessageListProps = {
   bot: BotConfig;
+  /** For the lead card: business name, response time and lead types (C4). */
+  leadConfig: Pick<ChatConfig, "businessName" | "responseTime" | "leadTypes">;
   messages: ChatMessage[];
   open: boolean;
   /** Starter chips are disabled while sending is (limit, offline). */
@@ -19,6 +25,8 @@ type MessageListProps = {
   onSend: (text: string) => void;
   onRetry: () => void;
   onInternalLink: (href: string) => void;
+  /** View on a product card: the chat returns focus to it when the product modal closes. */
+  onView: (link: HTMLAnchorElement, href: string) => void;
 };
 
 /** Within this many px of the end counts as "at the bottom". */
@@ -43,6 +51,21 @@ function Avatar({ src, show }: { src: string; show: boolean }) {
   );
 }
 
+/** Starter and follow-up chips: pills with 44 px targets (UI-rules A10). */
+const chipClass =
+  "min-h-11 rounded-full border border-bot-accent px-4 py-2 text-left text-small font-medium text-bot-accent transition-colors duration-200 hover:bg-bot-accent hover:text-on-inverse disabled:pointer-events-none disabled:opacity-50";
+
+/** "messageId:partIndex" of the last lead card in the chat. Older unsent ones are replaced (owner, C4 Q7). */
+function latestLeadKey(messages: ChatMessage[]) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== "assistant") continue;
+    const index = m.parts.findLastIndex((part) => part.type === "lead");
+    if (index !== -1) return `${m.id}:${index}`;
+  }
+  return null;
+}
+
 const assistantBubble =
   "rounded-card rounded-tl-sm bg-background px-4 py-2.5 text-body wrap-anywhere text-ink-warm";
 
@@ -50,21 +73,26 @@ function AssistantRow({
   message,
   first,
   isLast,
+  latestLead,
   props,
 }: {
   message: AssistantMessage;
   first: boolean;
   isLast: boolean;
+  latestLead: string | null;
   props: MessageListProps;
 }) {
   const { bot } = props;
+  const suggestions = isLast && message.status === "done" ? (message.suggestions ?? []) : [];
+  const rich = message.parts.some((part) => part.type === "products" || part.type === "cart_add" || part.type === "lead");
   const streaming = message.status === "streaming";
   const hasText = message.parts.some((part) => part.type === "text" && part.text.trim());
 
   return (
     <li className="flex gap-2">
       <Avatar src={bot.avatar} show={first} />
-      <div className="flex min-w-0 max-w-5/6 flex-col items-start gap-2">
+      {/* Cards take the full column width, so a short reply doesn't squeeze them. */}
+      <div className={`flex min-w-0 max-w-5/6 flex-col items-start gap-2 ${rich ? "w-full" : ""}`}>
         {message.parts.map((part, index) => {
           if (part.type === "text") {
             if (!part.text.trim()) return null;
@@ -90,10 +118,66 @@ function AssistantRow({
               />
             );
           }
-          // Product cards, the cart chip and the lead card are drawn in C4.
+          if (part.type === "products") {
+            return (
+              <ul key={index} className="flex w-full flex-col gap-2">
+                {part.items.map((product) => (
+                  <li key={product.slug}>
+                    <ChatProductCard product={product} copy={bot.ui.product} onView={props.onView} />
+                  </li>
+                ))}
+              </ul>
+            );
+          }
+          if (part.type === "cart_add") {
+            return (
+              <CartChip
+                key={index}
+                items={part.items}
+                undone={part.undone === true}
+                copy={bot.ui.cart}
+                onUndone={() => store.dispatch({ type: "cart_undo", id: message.id, part: index, now: Date.now() })}
+              />
+            );
+          }
+          if (part.type === "lead") {
+            const status = part.status ?? "idle";
+            return (
+              <LeadConfirmCard
+                key={index}
+                lead={part.lead}
+                mode={part.mode}
+                status={status}
+                replaced={latestLead !== `${message.id}:${index}`}
+                copy={bot.ui.lead}
+                cancelLabel={bot.ui.cancel}
+                leadTypes={props.leadConfig.leadTypes}
+                businessName={props.leadConfig.businessName}
+                responseTime={props.leadConfig.responseTime}
+                onUpdate={(patch) =>
+                  store.dispatch({ type: "lead_update", id: message.id, part: index, patch, now: Date.now() })
+                }
+              />
+            );
+          }
           return null;
         })}
         {streaming && !hasText && <TypingIndicator label={fill(bot.ui.typing, { name: bot.name })} />}
+        {suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                disabled={!props.canSend}
+                onClick={() => props.onSend(suggestion)}
+                className={chipClass}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </li>
   );
@@ -138,6 +222,7 @@ export function MessageList(props: MessageListProps) {
   }, [messages, bot.name]);
 
   const hasVisitorMessage = messages.some((m) => m.role === "user");
+  const latestLead = latestLeadKey(messages);
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -165,7 +250,7 @@ export function MessageList(props: MessageListProps) {
                   type="button"
                   disabled={!props.canSend}
                   onClick={() => props.onSend(starter)}
-                  className="min-h-11 rounded-full border border-bot-accent px-4 py-2 text-left text-small font-medium text-bot-accent transition-colors duration-200 hover:bg-bot-accent hover:text-on-inverse disabled:pointer-events-none disabled:opacity-50"
+                  className={chipClass}
                 >
                   {starter}
                 </button>
@@ -189,6 +274,7 @@ export function MessageList(props: MessageListProps) {
                 message={message}
                 first={previous?.role !== "assistant"}
                 isLast={index === messages.length - 1}
+                latestLead={latestLead}
                 props={props}
               />
             );

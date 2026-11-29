@@ -3,7 +3,9 @@
 // expiry and tab sync. Pure functions only, so they're unit tested in Node.
 // Types only from protocol.ts: zod must stay out of the launcher's chunk.
 
-import type { CartAddItem, ChatEvent, LeadDraft, ProductCard } from "./protocol";
+import type { AppliedCartItem } from "./cart";
+import type { LeadStatus } from "./lead";
+import type { ChatEvent, LeadDraft, ProductCard } from "./protocol";
 
 export const STATE_VERSION = 1;
 
@@ -21,9 +23,14 @@ export type NoticeKind = "error" | "rate" | "session" | "budget" | "verify";
 export type Part =
   | { type: "text"; text: string }
   | { type: "products"; items: ProductCard[] }
-  /** `applied` is set once the bags are added (C4), so a reload or tab sync never adds again. */
-  | { type: "cart_add"; items: CartAddItem[]; applied: boolean; undone?: boolean }
-  | { type: "lead"; lead: LeadDraft; mode: "confirm" | "form" }
+  /**
+   * A cart change from Mila. The streaming tab adds the bags before the part
+   * exists, so a stored part is always `applied` and a reload or tab sync never
+   * adds again (C4). `items` hold what was really added.
+   */
+  | { type: "cart_add"; items: AppliedCartItem[]; applied: true; undone?: boolean }
+  /** `lead` holds the visitor's saved edits; `status` the send state (C4). */
+  | { type: "lead"; lead: LeadDraft; mode: "confirm" | "form"; status?: LeadStatus; edited?: boolean }
   | { type: "notice"; kind: NoticeKind; text: string; retryable?: boolean };
 
 export type UserMessage = { id: string; role: "user"; text: string; createdAt: number };
@@ -138,8 +145,33 @@ export function parseState(raw: string | null, options: ParseOptions): ChatState
   };
 
   // A turn whose tab was closed or reloaded mid-stream: end it as an error.
-  if (options.now - state.updatedAt > options.staleStreamMs) return interruptStreaming(state, options.errorText);
-  return state;
+  const settled = resetSendingLeads(state);
+  if (options.now - settled.updatedAt > options.staleStreamMs) return interruptStreaming(settled, options.errorText);
+  return settled;
+}
+
+/**
+ * A lead card caught in "sending" by a reload comes back ready to send
+ * (owner, C4 Q9). In demo mode nothing was sent; for real delivery the result
+ * is unknown, and sending again is the safer side for the visitor.
+ */
+function resetSendingLeads(state: ChatState): ChatState {
+  const sending = (m: ChatMessage) =>
+    m.role === "assistant" && m.parts.some((part) => part.type === "lead" && part.status === "sending");
+  if (!state.messages.some(sending)) return state;
+  return {
+    ...state,
+    messages: state.messages.map((m) =>
+      m.role === "assistant" && sending(m)
+        ? {
+            ...m,
+            parts: m.parts.map((part) =>
+              part.type === "lead" && part.status === "sending" ? { ...part, status: "idle" } : part,
+            ),
+          }
+        : m,
+    ),
+  };
 }
 
 /** Ends any streaming message in the error state, keeping its partial text. */
@@ -178,7 +210,19 @@ export type Action =
   | { type: "clear"; now: number }
   | { type: "ui"; patch: Partial<ChatState["ui"]> }
   /** Appends a standalone notice from Mila (the client-side session cap). */
-  | { type: "notice"; message: AssistantMessage; limit?: LimitState; now: number };
+  | { type: "notice"; message: AssistantMessage; limit?: LimitState; now: number }
+  /** Mila's `cart_add` event after this tab added the bags (`lib/chat/cart.ts`). */
+  | { type: "cart_applied"; id: string; items: AppliedCartItem[]; now: number }
+  /** The visitor pressed Undo on the cart chip at `part` of message `id`. */
+  | { type: "cart_undo"; id: string; part: number; now: number }
+  /** The lead card at `part` changed: saved edits or a new send state. */
+  | {
+      type: "lead_update";
+      id: string;
+      part: number;
+      patch: { lead?: LeadDraft; status?: LeadStatus; edited?: true };
+      now: number;
+    };
 
 function updateAssistant(
   state: ChatState,
@@ -193,6 +237,26 @@ function updateAssistant(
     return update(m);
   });
   return found ? { ...state, messages, updatedAt: now } : state;
+}
+
+/** Changes the part at `index` of message `id`, if it is of `type`. */
+function updatePart<T extends Part["type"]>(
+  state: ChatState,
+  id: string,
+  index: number,
+  type: T,
+  now: number,
+  update: (part: Extract<Part, { type: T }>) => Extract<Part, { type: T }>,
+): ChatState {
+  const message = state.messages.find((m): m is AssistantMessage => m.id === id && m.role === "assistant");
+  const part = message?.parts[index];
+  if (!message || part?.type !== type) return state;
+  const next = update(part as Extract<Part, { type: T }>);
+  if (next === part) return state;
+  return updateAssistant(state, id, now, (m) => ({
+    ...m,
+    parts: m.parts.map((p, i) => (i === index ? next : p)),
+  }));
 }
 
 function appendText(parts: Part[], delta: string): Part[] {
@@ -210,7 +274,8 @@ function applyEvent(message: AssistantMessage, event: ChatEvent): AssistantMessa
     case "products":
       return { ...message, parts: [...message.parts, { type: "products", items: event.items }] };
     case "cart_add":
-      return { ...message, parts: [...message.parts, { type: "cart_add", items: event.items, applied: false }] };
+      // Never stored as is: the client adds the bags and sends `cart_applied` instead.
+      return message;
     case "lead_draft":
       return { ...message, parts: [...message.parts, { type: "lead", lead: event.lead, mode: event.mode }] };
     case "suggestions":
@@ -299,6 +364,24 @@ export function reduce(state: ChatState, action: Action): ChatState {
         limit: action.limit ?? state.limit,
         updatedAt: action.now,
       };
+
+    case "cart_applied":
+      return updateAssistant(state, action.id, action.now, (m) => ({
+        ...m,
+        parts: [...m.parts, { type: "cart_add", items: action.items, applied: true }],
+      }));
+
+    case "cart_undo":
+      return updatePart(state, action.id, action.part, "cart_add", action.now, (part) =>
+        part.undone ? part : { ...part, undone: true },
+      );
+
+    case "lead_update":
+      return updatePart(state, action.id, action.part, "lead", action.now, (part) => {
+        // A sent card is final.
+        if (part.status === "sent") return part;
+        return { ...part, ...action.patch };
+      });
   }
 }
 

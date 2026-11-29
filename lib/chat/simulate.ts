@@ -3,13 +3,28 @@ import "server-only";
 import { getConfig } from "@/lib/business/config";
 import { getProducts } from "@/lib/business/products";
 import { encodeEvent, type ChatEvent } from "./protocol";
+import { toProductCard } from "./tools";
 
 /**
  * Development only (C3): `x-chat-simulate` shows every widget state without
  * real failures or API cost. The route honors it only when NODE_ENV is
  * "development"; the replies below are test text, not site copy.
  */
-export const SIMULATIONS = ["slow", "error", "rate", "session", "budget", "fallback", "verify", "hang"] as const;
+export const SIMULATIONS = [
+  "slow",
+  "error",
+  "rate",
+  "session",
+  "budget",
+  "fallback",
+  "verify",
+  "hang",
+  // C4: rich parts without API cost.
+  "cards",
+  "cart",
+  "lead",
+  "lead-form",
+] as const;
 export type Simulation = (typeof SIMULATIONS)[number];
 
 export function parseSimulation(value: string | null): Simulation | null {
@@ -85,6 +100,45 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
           await streamText(`${bot.messages.fallbackIntro}\n\n*(Simulated quick answers reply.)*`, 30);
           emit({ type: "done" });
           break;
+        case "cards":
+          await wait(600, signal);
+          emit({ type: "products", items: ["tamale", "guji-morning"].map(toProductCard) });
+          await streamText("*(Simulated reply, no API call.)* Both are light and fruity. **Tamale** is the brighter one.", 40);
+          emit({ type: "suggestions", items: ["Which one is better for pour-over?", "Do you have a decaf?", "Add Tamale to my cart"] });
+          emit({ type: "done" });
+          break;
+        case "cart":
+          await wait(500, signal);
+          // The widget caps this against the real cart, as with a real reply.
+          emit({ type: "cart_add", items: [{ slug: "tamale", name: "Tamale", quantity: 2, capped: false }] });
+          await streamText("*(Simulated reply.)* Done, two bags of Tamale are in your cart.", 40);
+          emit({ type: "suggestions", items: ["How far am I from free shipping?", "When will it arrive?"] });
+          emit({ type: "done" });
+          break;
+        case "lead":
+        case "lead-form": {
+          await wait(500, signal);
+          const types = getConfig().leads.types;
+          emit({
+            type: "lead_draft",
+            mode: kind === "lead" ? "confirm" : "form",
+            lead:
+              kind === "lead"
+                ? {
+                    type: "wholesale",
+                    typeLabel: types.find((type) => type.id === "wholesale")!.label,
+                    name: "Sam Rivera",
+                    email: "sam@corner-cafe.example",
+                    company: "Corner Café",
+                    message: "We'd like to serve your coffee at our café, about 10 kg a month.",
+                    summary: "Café owner asking about wholesale beans, roughly 10 kg per month, for espresso and filter.",
+                  }
+                : { type: "other", typeLabel: types.find((type) => type.id === "other")!.label, name: "", email: "", company: null, message: "", summary: "" },
+          });
+          await streamText("*(Simulated reply.)* Here's what I'll pass to the team. Check it and press Send when it looks right.", 40);
+          emit({ type: "done" });
+          break;
+        }
         case "hang":
           // Never ends: the widget's request timeout must end the turn.
           await wait(10 * 60_000, signal);

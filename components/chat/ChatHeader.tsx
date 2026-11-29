@@ -45,7 +45,21 @@ export function ChatHeader({ titleId, bot, mode, onMinimize, onClose }: ChatHead
   );
 }
 
-const SIMULATIONS = ["", "slow", "error", "rate", "session", "budget", "fallback", "verify", "hang"] as const;
+const SIMULATIONS = [
+  "",
+  "slow",
+  "error",
+  "rate",
+  "session",
+  "budget",
+  "fallback",
+  "verify",
+  "hang",
+  "cards",
+  "cart",
+  "lead",
+  "lead-form",
+] as const;
 
 /**
  * Development only: picks an `x-chat-simulate` state for the next messages,

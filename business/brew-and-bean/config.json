@@ -60,7 +60,47 @@
       "rateWait": "You can send again in {time}",
       "retry": "Retry",
       "contactPage": "Go to Contact page",
-      "reloadPage": "Reload page"
+      "reloadPage": "Reload page",
+      "product": {
+        "add": "Add to cart",
+        "added": "Added",
+        "atLimit": "{max} in cart (max)",
+        "view": "View",
+        "imageAlt": "{name}, {size} bag"
+      },
+      "cart": {
+        "added": "Added {quantity} × {name} to your cart",
+        "capped": "Added {quantity} × {name} to your cart, the limit is {max} bags per coffee",
+        "full": "{name} is already at the limit of {max} bags",
+        "undone": "Removed from your cart",
+        "undo": "Undo",
+        "viewCart": "View cart"
+      },
+      "lead": {
+        "title": "Ready to send to the team?",
+        "formTitle": "Send a message to the team",
+        "type": "Type",
+        "name": "Name",
+        "email": "Email",
+        "company": "Company or café",
+        "message": "Message",
+        "summary": "Summary for the team",
+        "optional": "optional",
+        "send": "Send to the team",
+        "edit": "Edit",
+        "save": "Save",
+        "sentTitle": "Sent",
+        "sent": "The team will reply {responseTime}.",
+        "failed": "We couldn't send your message. Please try again.",
+        "retry": "Try again",
+        "replaced": "Replaced by a newer version below",
+        "errors": {
+          "name": "Please enter your name.",
+          "emailMissing": "Please enter your email address.",
+          "email": "Please enter a valid email address.",
+          "message": "Please tell us how we can help."
+        }
+      }
     }
   },
   "theme": {

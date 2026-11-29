@@ -31,9 +31,11 @@ type CartContextValue = {
   /**
    * Adds bags (capped at `maxQuantity` per line) and returns how many were
    * added. Opens the cart unless `openPanel` is false; then the change is only
-   * announced, with a toast if the line was already full.
+   * announced, with a toast if the line was already full. Mila's chat passes
+   * `toast: false`: her card or chip already says the line is full, and on
+   * phones the toast would sit under the full-screen chat (owner, C4 Q1).
    */
-  addToCart: (slug: string, quantity?: number, options?: { openPanel?: boolean }) => number;
+  addToCart: (slug: string, quantity?: number, options?: AddOptions) => number;
   setQuantity: (slug: string, quantity: number) => void;
   removeFromCart: (slug: string) => void;
   isOpen: boolean;
@@ -42,6 +44,8 @@ type CartContextValue = {
   /** Last cart change in words, announced and shown in the cart panel. */
   notice: string | null;
 };
+
+type AddOptions = { openPanel?: boolean; toast?: boolean };
 
 const CartContext = createContext<CartContextValue | null>(null);
 
@@ -95,7 +99,7 @@ export function CartProvider({
   );
 
   const addToCart = useCallback(
-    (slug: string, quantity = 1, { openPanel = true }: { openPanel?: boolean } = {}) => {
+    (slug: string, quantity = 1, { openPanel = true, toast: showToast = true }: AddOptions = {}) => {
       const product = bySlug.get(slug);
       if (!product) return 0;
 
@@ -115,7 +119,7 @@ export function CartProvider({
         setNotice(message);
         setToast(null);
         setIsOpen(true);
-      } else if (added === 0) {
+      } else if (added === 0 && showToast) {
         setToast((last) => ({
           id: (last?.id ?? 0) + 1,
           tone: "warning",

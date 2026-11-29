@@ -99,6 +99,45 @@ const configSchema = z
         retry: text,
         contactPage: text,
         reloadPage: text,
+        /** Product cards in the chat (C4). "{max}" is the bags-per-line limit. */
+        product: z.object({
+          add: text,
+          added: text,
+          atLimit: text.includes("{max}", { message: 'Must contain "{max}".' }),
+          view: text,
+          /** "{name}, {size} bag", for example "Tamale, 250 g bag". */
+          imageAlt: text,
+        }),
+        /** The chip under a cart change from Mila (C4). */
+        cart: z.object({
+          added: text,
+          capped: text,
+          full: text,
+          undone: text,
+          undo: text,
+          viewCart: text,
+        }),
+        /** The lead confirmation card (C4). "{responseTime}" comes from `business.contact`. */
+        lead: z.object({
+          title: text,
+          formTitle: text,
+          type: text,
+          name: text,
+          email: text,
+          company: text,
+          message: text,
+          summary: text,
+          optional: text,
+          send: text,
+          edit: text,
+          save: text,
+          sentTitle: text,
+          sent: text,
+          failed: text,
+          retry: text,
+          replaced: text,
+          errors: z.object({ name: text, emailMissing: text, email: text, message: text }),
+        }),
       }),
     }),
     /** Widget color, exposed as `--color-bot-accent` (UI-rules A2). */
@@ -239,6 +278,8 @@ export function getChatWidgetProps() {
   const { business, bot, theme, chat, leads } = getConfig();
   return {
     businessName: business.name,
+    /** Reads after "The team will reply …" on the sent lead card (C4). */
+    responseTime: business.contact.responseTime,
     bot,
     theme,
     limits: {

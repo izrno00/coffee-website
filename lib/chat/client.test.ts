@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildHistory, newId } from "./client";
+import { buildHistory, newId, notesFor } from "./client";
+import type { AssistantMessage } from "./state";
 import type { ChatMessage } from "./state";
 import { formatCountdown, formatWait } from "./time";
 
@@ -37,6 +38,37 @@ describe("buildHistory", () => {
       a("2", "done", "", { parts: [{ type: "text", text: "This one" }, { type: "products", items: [card] }] }),
     ]);
     expect(history[1]).toEqual({ role: "assistant", text: "This one", notes: { products: ["tamale"] } });
+  });
+});
+
+describe("notes (C4)", () => {
+  const lead = { type: "wholesale", typeLabel: "Wholesale", name: "Sam", email: "s@x.example", company: null, message: "Hi", summary: "" };
+  const reply = (parts: AssistantMessage["parts"]) => a("2", "done", "", { parts }) as AssistantMessage;
+  const item = (quantity: number) => ({ slug: "tamale", name: "Tamale", quantity, capped: quantity === 0, previous: 0 });
+
+  it("serializes cards, real cart additions, Undo and the lead state", () => {
+    expect(
+      notesFor(
+        reply([
+          { type: "text", text: "Here" },
+          { type: "products", items: [{ slug: "oruro", name: "Oruro", origin: "Bolivia", roast: "medium", price: 18, image: "/x", sizeGrams: 250 }] },
+          { type: "cart_add", applied: true, undone: true, items: [item(2), { ...item(0), slug: "oruro" }] },
+          { type: "lead", lead, mode: "confirm", status: "sent", edited: true },
+        ]),
+      ),
+    ).toEqual({ products: ["oruro"], cartAdded: [{ slug: "tamale", quantity: 2 }], cartUndone: true, lead: "sent" });
+  });
+
+  it("leaves out a cart change that added nothing, and says shown or edited for an unsent lead", () => {
+    expect(notesFor(reply([{ type: "cart_add", applied: true, undone: true, items: [item(0)] }]))).toBeUndefined();
+    expect(notesFor(reply([{ type: "lead", lead, mode: "confirm" }]))).toEqual({ lead: "shown" });
+    expect(notesFor(reply([{ type: "lead", lead, mode: "confirm", edited: true, status: "failed" }]))).toEqual({ lead: "failed" });
+    expect(notesFor(reply([{ type: "lead", lead, mode: "confirm", edited: true }]))).toEqual({ lead: "edited" });
+  });
+
+  it("keeps a reply that has only a card, so its note reaches the server", () => {
+    const history = buildHistory([u("1", "Wholesale please"), reply([{ type: "lead", lead, mode: "confirm", status: "sent" }])]);
+    expect(history[1]).toEqual({ role: "assistant", text: "", notes: { lead: "sent" } });
   });
 });
 

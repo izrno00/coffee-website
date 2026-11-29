@@ -7,6 +7,8 @@
  */
 
 import { getSnapshot as getCart } from "@/lib/cart-store";
+import { addedItems, applyCartAdd, type CartOps } from "./cart";
+import { leadNote } from "./lead";
 import { readNdjson, REQUEST_LIMITS, type AssistantNotes, type ChatErrorBody, type ChatRequest } from "./protocol";
 import * as store from "./store";
 import { messageText, retryableText, type AssistantMessage, type ChatMessage, type LimitState, type NoticeKind } from "./state";
@@ -23,6 +25,8 @@ export type ClientSettings = {
     budget: string;
     verifyFailed: string;
   };
+  /** The visitor's cart, for Mila's `cart_add` events (C4). */
+  cart: CartOps;
 };
 
 /** localStorage key for the dev-only `x-chat-simulate` value (see the dev menu in the header). */
@@ -48,15 +52,20 @@ export function abortTurn() {
   current?.controller.abort();
 }
 
-function notesFor(message: AssistantMessage): AssistantNotes | undefined {
+/** What the widget showed and the visitor did in one reply, sent back as `[Website note: …]` lines (C4). */
+export function notesFor(message: AssistantMessage): AssistantNotes | undefined {
   const notes: AssistantNotes = {};
   const slugs = message.parts.flatMap((part) => (part.type === "products" ? part.items.map((item) => item.slug) : []));
   if (slugs.length) notes.products = [...new Set(slugs)].slice(0, 6);
   const added = message.parts.flatMap((part) =>
-    part.type === "cart_add" && part.applied ? part.items.map(({ slug, quantity }) => ({ slug, quantity })) : [],
+    part.type === "cart_add" ? addedItems(part.items).map(({ slug, quantity }) => ({ slug, quantity })) : [],
   );
   if (added.length) notes.cartAdded = added.slice(0, REQUEST_LIMITS.cartLines);
-  if (message.parts.some((part) => part.type === "cart_add" && part.undone)) notes.cartUndone = true;
+  if (message.parts.some((part) => part.type === "cart_add" && part.undone && addedItems(part.items).length)) {
+    notes.cartUndone = true;
+  }
+  const lead = message.parts.findLast((part) => part.type === "lead");
+  if (lead) notes.lead = leadNote(lead.status, lead.edited);
   return Object.keys(notes).length ? notes : undefined;
 }
 
@@ -73,9 +82,10 @@ export function buildHistory(messages: ChatMessage[]): ChatRequest["messages"] {
     const reply = messages[i + 1];
     if (reply?.role !== "assistant" || reply.status !== "done") continue;
     const text = messageText(reply).trim().slice(0, REQUEST_LIMITS.assistantTextChars);
-    if (!text) continue;
-    history.push({ role: "user", text: message.text });
     const notes = notesFor(reply);
+    // A reply with only cards or a lead card still counts: its notes say what happened.
+    if (!text && !notes) continue;
+    history.push({ role: "user", text: message.text });
     history.push({ role: "assistant", text, ...(notes ? { notes } : {}) });
   }
   return history;
@@ -206,6 +216,12 @@ export async function sendTurn(text: string, { retry = false }: { retry?: boolea
         const terminal = event.type === "done" || event.type === "error" || event.type === "limit";
         if (event.type === "limit" && event.message.includes("{retryAfter}")) {
           event.message = event.message.replace("{retryAfter}", formatWait(event.retryAfter ?? 60));
+        }
+        if (event.type === "cart_add") {
+          // Added here, once, the moment it arrives; the stored part records what happened (C4).
+          const items = applyCartAdd(event.items, s.cart);
+          store.dispatch({ type: "cart_applied", id: assistantId, items, now: Date.now() });
+          continue;
         }
         store.dispatch({ type: "event", id: assistantId, event, now: Date.now() }, { throttle: !terminal });
         if (terminal) {

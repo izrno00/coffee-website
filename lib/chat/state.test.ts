@@ -217,3 +217,55 @@ describe("mergeStates", () => {
     expect(merged.sent).toBe(1);
   });
 });
+
+describe("C4 parts", () => {
+  const lead = {
+    type: "wholesale",
+    typeLabel: "Wholesale",
+    name: "Sam",
+    email: "sam@cafe.example",
+    company: null,
+    message: "Beans",
+    summary: "Wholesale.",
+  };
+  const withLead = () =>
+    play(startTurn(), "a1", [{ type: "lead_draft", mode: "confirm", lead }, { type: "done" }]);
+  const leadPart = (state: ChatState) => assistant(state).parts[0];
+
+  it("never stores a raw cart_add event: the client applies it first", () => {
+    const state = play(startTurn(), "a1", [
+      { type: "cart_add", items: [{ slug: "tamale", name: "Tamale", quantity: 2, capped: false }] },
+    ]);
+    expect(assistant(state).parts).toEqual([]);
+  });
+
+  it("stores an applied cart change and marks Undo once", () => {
+    const items = [{ slug: "tamale", name: "Tamale", quantity: 2, capped: false, previous: 0 }];
+    let state = reduce(startTurn(), { type: "cart_applied", id: "a1", items, now: T0 });
+    expect(assistant(state).parts).toEqual([{ type: "cart_add", items, applied: true }]);
+    state = reduce(state, { type: "cart_undo", id: "a1", part: 0, now: T0 });
+    expect(assistant(state).parts[0]).toMatchObject({ undone: true });
+    expect(reduce(state, { type: "cart_undo", id: "a1", part: 0, now: T0 })).toBe(state);
+    // A wrong part index or type changes nothing.
+    expect(reduce(state, { type: "cart_undo", id: "a1", part: 3, now: T0 })).toBe(state);
+  });
+
+  it("saves edits and send states on the lead card, and a sent card is final", () => {
+    let state = withLead();
+    expect(leadPart(state)).toEqual({ type: "lead", lead, mode: "confirm" });
+
+    const edited = { ...lead, name: "Sam R" };
+    state = reduce(state, { type: "lead_update", id: "a1", part: 0, patch: { lead: edited, edited: true }, now: T0 });
+    state = reduce(state, { type: "lead_update", id: "a1", part: 0, patch: { status: "sending" }, now: T0 });
+    state = reduce(state, { type: "lead_update", id: "a1", part: 0, patch: { status: "sent" }, now: T0 });
+    expect(leadPart(state)).toMatchObject({ lead: edited, edited: true, status: "sent" });
+
+    expect(reduce(state, { type: "lead_update", id: "a1", part: 0, patch: { status: "failed" }, now: T0 })).toBe(state);
+  });
+
+  it("brings a card caught in sending back as idle after a reload (owner, C4 Q9)", () => {
+    const state = reduce(withLead(), { type: "lead_update", id: "a1", part: 0, patch: { status: "sending" }, now: T0 });
+    const parsed = parseState(JSON.stringify(state), options);
+    expect(leadPart(parsed)).toMatchObject({ status: "idle" });
+  });
+});

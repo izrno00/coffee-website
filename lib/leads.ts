@@ -47,6 +47,8 @@ export async function sendLead(lead: Lead): Promise<SendResult> {
   }
 
   if (!ACCESS_KEY) {
+    // Development only: show the owner what would have been emailed, AI summary included (C4).
+    if (process.env.NODE_ENV === "development") console.info("[demo lead]", { ...lead, page: window.location.pathname });
     await wait(DEMO_DELAY_MS);
     return { ok: true };
   }
