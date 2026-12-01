@@ -101,7 +101,7 @@ node --env-file=.env.local scripts/eval/run.mjs --max-cost 1.10        # full ru
 
 Cases live in `business/<id>/evals/cases.json`, results in `business/<id>/evals/results/` (gitignored). Flags and grading: [scripts/eval/README.md](scripts/eval/README.md).
 
-**Dev simulations.** In development the chat window has a small "dev" menu next to the footnote. It shows every widget state without API cost (cards, cart, lead, rate limit, errors) and runs the failure drills: `drop`, `malformed`, `server-500`, `hang`, `verify`, `unavailable`, `transient`, `upstash-down` and `spend-guard`. Production ignores it.
+**Dev simulations.** In development, set a simulation in the browser console with `localStorage.setItem("bb:chat:simulate", "cards")` (remove the key to go back to real replies). Simulations show every widget state without API cost (cards, cart, lead, rate limit, errors) and run the failure drills: `drop`, `malformed`, `server-500`, `hang`, `verify`, `unavailable`, `transient`, `upstash-down` and `spend-guard`. Production ignores them.
 
 **Tests:** `npm test` (Vitest). On Windows, run it from a `C:\` path: a lowercase `c:\` working directory loads Vitest twice.
 

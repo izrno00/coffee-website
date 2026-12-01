@@ -30,7 +30,7 @@ export type ClientSettings = {
   cart: CartOps;
 };
 
-/** localStorage key for the dev-only `x-chat-simulate` value (see the dev menu in the header). */
+/** localStorage key for the dev-only `x-chat-simulate` value (owner removed the menu, 2026-12-01: set it in the browser console). */
 export const SIMULATE_KEY = "bb:chat:simulate";
 
 let settings: ClientSettings | null = null;

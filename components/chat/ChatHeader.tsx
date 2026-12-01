@@ -1,9 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
 import { CloseIcon, MinimizeIcon } from "@/components/ui/icons";
-import { SIMULATE_KEY } from "@/lib/chat/client";
 import type { Mode } from "@/lib/chat/state";
 import type { BotConfig } from "./types";
 
@@ -42,67 +40,5 @@ export function ChatHeader({ titleId, bot, mode, onMinimize, onClose }: ChatHead
         <CloseIcon />
       </button>
     </div>
-  );
-}
-
-const SIMULATIONS = [
-  "",
-  "slow",
-  "error",
-  "rate",
-  "session",
-  "budget",
-  "fallback",
-  "verify",
-  "hang",
-  "cards",
-  "cart",
-  "lead",
-  "lead-form",
-  "unavailable",
-  "transient",
-  "drop",
-  "malformed",
-  "server-500",
-  "upstash-down",
-  "spend-guard",
-] as const;
-
-/**
- * Development only: picks an `x-chat-simulate` state for the next messages,
- * so every state can be shown without real failures or API cost (C3 Q6).
- */
-export function SimulateMenu() {
-  const [value, setValue] = useState(() => {
-    try {
-      return window.localStorage.getItem(SIMULATE_KEY) ?? "";
-    } catch {
-      return "";
-    }
-  });
-  return (
-    <label className="flex shrink-0 items-center gap-1 rounded-sm border border-dashed border-border px-1.5 text-eyebrow text-ink-warm-muted">
-      dev
-      <select
-        value={value}
-        onChange={(event) => {
-          const next = event.target.value;
-          setValue(next);
-          try {
-            if (next) window.localStorage.setItem(SIMULATE_KEY, next);
-            else window.localStorage.removeItem(SIMULATE_KEY);
-          } catch {
-            // Blocked storage: nothing to simulate.
-          }
-        }}
-        className="h-8 bg-transparent text-eyebrow"
-      >
-        {SIMULATIONS.map((name) => (
-          <option key={name} value={name}>
-            {name || "real"}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

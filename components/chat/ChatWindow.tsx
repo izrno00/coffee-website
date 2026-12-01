@@ -9,7 +9,7 @@ import { activeLimit, isStreaming } from "@/lib/chat/state";
 import * as store from "@/lib/chat/store";
 import { formatCountdown } from "@/lib/chat/time";
 import { useCartOps } from "./CartChip";
-import { ChatHeader, SimulateMenu } from "./ChatHeader";
+import { ChatHeader } from "./ChatHeader";
 import { Composer } from "./Composer";
 import { useChatState, useNow, useOnline } from "./hooks";
 import { MessageList } from "./MessageList";
@@ -250,9 +250,8 @@ export default function ChatWindow({ id, config, open, isPhone, onMinimize }: Ch
         busy={busy && !limit && online}
         onSend={send}
       />
-      <div className="flex items-center justify-center gap-2 px-4 pb-3">
+      <div className="flex items-center justify-center px-4 pb-3">
         <small className="text-center text-eyebrow text-ink-warm-muted">{bot.footnote}</small>
-        {process.env.NODE_ENV === "development" && <SimulateMenu />}
       </div>
     </dialog>
   );
