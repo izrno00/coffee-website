@@ -115,6 +115,10 @@ export type TurnUsage = {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   costUsd: number;
+  /** The model that served the last call, from the API response (C7 checks it). */
+  model?: string;
+  /** Tool names in call order, including tools that show nothing, like `get_shipping_quote` (C7). */
+  tools?: string[];
 };
 
 export type ChatEvent =

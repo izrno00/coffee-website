@@ -21,6 +21,7 @@ const SECRET = "route-test-secret";
 const summary = {
   calls: 1,
   tools: [],
+  model: "claude-sonnet-5-5",
   stopReason: "end_turn",
   textSent: true,
   usage: { calls: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 },

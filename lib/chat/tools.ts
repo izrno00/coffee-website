@@ -62,7 +62,7 @@ export function getTools(): Anthropic.Beta.BetaTool[] {
     },
     {
       name: "add_to_cart",
-      description: `Adds coffees to the visitor's cart on this website. Call it only when the visitor clearly asks you to add a specific coffee; if the coffee or the amount is unclear, ask first. Never call it on your own initiative. Each coffee is limited to ${max} bags in the cart; larger amounts are capped and the result says so. The website shows what was added with an Undo button.`,
+      description: `Adds coffees to the visitor's cart on this website. Call it only when the visitor clearly asks you to add a specific coffee; if the coffee is unclear, ask which one first. If they gave no amount, add 1 bag. Never call it on your own initiative. Each coffee is limited to ${max} bags in the cart; larger amounts are capped and the result says so. The website shows what was added with an Undo button.`,
       strict: true,
       input_schema: {
         type: "object",

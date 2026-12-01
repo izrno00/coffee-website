@@ -40,6 +40,8 @@ export type TurnSummary = {
   calls: number;
   /** Tool names in call order. */
   tools: string[];
+  /** The model that served the last call, as the API reported it. */
+  model: string | null;
   stopReason: string | null;
   /** Whether any text reached the visitor. */
   textSent: boolean;
@@ -74,6 +76,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnSummary> {
   const summary: TurnSummary = {
     calls: 0,
     tools: [],
+    model: null,
     stopReason: null,
     textSent: false,
     usage: { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 },
@@ -122,6 +125,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnSummary> {
       const message = await stream.finalMessage();
       summary.calls += 1;
       summary.stopReason = message.stop_reason;
+      summary.model = message.model;
       addUsage(summary.usage, message.usage);
       if (isDev) logUsage(call + 1, message);
 

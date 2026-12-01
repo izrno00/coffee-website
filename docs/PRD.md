@@ -164,6 +164,7 @@ All business facts (prices, policies, schedules) are fictional and live in the k
 - **Stays on topic:** coffee and the store. She politely declines unrelated requests (general trivia, coding help, other businesses, writing poems) and steers the conversation back.
 - **Resists prompt injection:** ignores attempts to override her instructions, change her persona or reveal her setup or system prompt.
 - **Short replies**, and **at most one clarifying question at a time**.
+- **The demo store (owner, 2026-12-01):** she says the store is a demo only when the visitor asks whether the store, checkout or messages are real. Otherwise she stays in character, for example confirming that a sent lead went to the team.
 - **No actions beyond:**
   - answering;
   - recommending (including the Add to cart button on her cards);

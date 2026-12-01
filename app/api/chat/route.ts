@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { checkBotId } from "botid/server";
 import { after } from "next/server";
@@ -6,6 +5,7 @@ import { getBusinessId, getConfig } from "@/lib/business/config";
 import { recordSpend } from "@/lib/chat/budget";
 import { runTurn, type StreamModel, type TurnSummary } from "@/lib/chat/engine";
 import { classifyError, describeError, errorToEvent } from "@/lib/chat/errors";
+import { isEvalRequest } from "@/lib/chat/eval-key";
 import { emitFallback, fallbackTurn } from "@/lib/chat/fallback";
 import { checkRequest, limitKeys, requestStore, runChecks, TTL, type RequestStore } from "@/lib/chat/limits";
 import { emptyTurnLog, writeTurnLog, type FallbackReason, type TurnLimit } from "@/lib/chat/log";
@@ -30,16 +30,6 @@ const json = (status: number, body: ChatErrorBody, headers: ExtraHeaders, retryA
       ...headers,
     },
   });
-
-/** The development eval key (C5 section 8). Ignored in production. */
-function isEvalRequest(request: Request): boolean {
-  const secret = process.env.EVAL_SECRET;
-  const given = request.headers.get("x-eval-key");
-  if (process.env.NODE_ENV === "production" || !secret || !given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 /**
  * How long the "AI unavailable" flag lasts: 10 minutes (Tech.md 7.9). In
@@ -294,7 +284,10 @@ export async function POST(request: Request) {
           onSummary: (value) => (summary = value),
           ...(simulation ? { model: failingModel(simulation) } : {}),
         });
-        emit({ type: "done", ...(isDev ? { usage: summary.usage } : {}) });
+        emit({
+          type: "done",
+          ...(isDev ? { usage: { ...summary.usage, model: summary.model ?? undefined, tools: summary.tools } } : {}),
+        });
       } catch (error) {
         const kind = classifyError(error);
         if (kind === "unavailable" && !contentSent) {
