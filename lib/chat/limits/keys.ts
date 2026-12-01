@@ -7,6 +7,8 @@ export const TTL = {
   globalDay: 48 * HOUR,
   spendDay: 48 * HOUR,
   spendMonth: 35 * 24 * HOUR,
+  /** The "AI unavailable" flag after an auth, permission or billing error (C6): quick answers for 10 minutes. */
+  aiUnavailable: 10 * 60,
 } as const;
 
 /** "2026-11-29" and "2026-11", in UTC. */
@@ -27,6 +29,7 @@ export function limitKeys(businessId: string) {
     globalDay: (now: Date) => `${prefix}global:${utcDay(now)}`,
     spendDay: (now: Date) => `${prefix}spend:day:${utcDay(now)}`,
     spendMonth: (now: Date) => `${prefix}spend:month:${utcMonth(now)}`,
+    aiUnavailable: () => `${prefix}ai-unavailable`,
   };
 }
 

@@ -10,8 +10,9 @@ import type { ChatEvent, LeadDraft, ProductCard } from "./protocol";
 export const STATE_VERSION = 1;
 
 /**
- * How long sending pauses after a budget limit that names no wait. The spend
- * guard (C5) resets daily; C6 replaces this state with quick answers mode.
+ * How long sending pauses after a budget limit that names no wait. Since C6
+ * the server answers in quick answers mode instead and no longer sends a
+ * budget limit; this stays as a safety net for an older server version.
  */
 export const BUDGET_PAUSE_MS = 10 * 60_000;
 

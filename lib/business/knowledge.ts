@@ -122,29 +122,47 @@ export function getKnowledge(): string {
 }
 
 // ---------------------------------------------------------------------------
-// FAQ entries (for the C6 quick answers matcher)
+// Question and answer entries (for the C6 quick answers matcher)
 // ---------------------------------------------------------------------------
 
-export type FaqEntry = { question: string; answer: string; keywords: string[] };
+export type FaqEntry = {
+  question: string;
+  answer: string;
+  keywords: string[];
+  /** `<!-- quick: … -->`: the answer as Mila says it in quick answers mode (first person). */
+  quick: string | null;
+  /** `<!-- cards: slug, slug -->`: product cards shown with the answer in quick answers mode. */
+  cards: string[];
+  /** `<!-- offer-team -->`: quick answers mode offers the "send a message to the team" chip. */
+  offerTeam: boolean;
+};
 
-const MATCH_COMMENT = /<!--\s*match:\s*([\s\S]*?)\s*-->/;
+/** Read by Mila's knowledge (`faq.md`) or by quick answers mode only (`quick-answers.md`, C6). */
+const QUICK_ANSWERS_FILE = "quick-answers.md";
 
-let faqCache: FaqEntry[] | undefined;
+const ENTRY_COMMENT = /^<!--\s*(match|quick|cards):\s*([\s\S]*?)\s*-->$/;
+const OFFER_TEAM_COMMENT = /^<!--\s*offer-team\s*-->$/;
+
+const qaCache = new Map<string, FaqEntry[]>();
 
 /**
- * Parses `faq.md`: each entry is `## Question?`, a short answer and an
- * optional `<!-- match: keyword, keyword -->` line. Text before the first
- * entry (the file's title) is ignored. A malformed entry throws.
+ * Parses a question and answer file: each entry is `## Question?`, a short
+ * answer and optional comment lines:
+ * `<!-- match: keyword, keyword -->`, `<!-- quick: answer -->`,
+ * `<!-- cards: slug, slug -->` and `<!-- offer-team -->`.
+ * Comments never reach Mila's AI knowledge. Text before the first entry (the
+ * file's title) is ignored. A malformed entry throws, so a typo fails the build.
  */
-export function getFaqEntries(): FaqEntry[] {
-  if (faqCache) return faqCache;
+function parseQaFile(file: string): FaqEntry[] {
+  const cached = qaCache.get(file);
+  if (cached) return cached;
 
-  const file = "faq.md";
   const raw = renderPlaceholders(readKnowledgeFile(file), file);
   const sections = raw.split(/^## /m).slice(1);
   const seen = new Set<string>();
+  const slugs = new Set(getProducts().map((product) => product.slug));
 
-  faqCache = sections.map((section, index) => {
+  const entries = sections.map((section, index) => {
     const [heading, ...rest] = section.split("\n");
     const question = heading.trim();
     const where = `${BUSINESS_ID}/knowledge/${file}, entry ${index + 1} ("${question}")`;
@@ -155,27 +173,55 @@ export function getFaqEntries(): FaqEntry[] {
 
     const body = rest.join("\n");
     const comments = body.match(/<!--[\s\S]*?-->/g) ?? [];
-    let keywords: string[] = [];
+    const found: Record<string, string> = {};
+    let offerTeam = false;
     for (const comment of comments) {
-      const match = MATCH_COMMENT.exec(comment);
-      if (!match) continue;
-      if (keywords.length > 0) throw new Error(`${where}: only one match line per entry.`);
-      keywords = match[1]
+      if (OFFER_TEAM_COMMENT.test(comment)) {
+        offerTeam = true;
+        continue;
+      }
+      const match = ENTRY_COMMENT.exec(comment);
+      if (!match) continue; // A note for editors.
+      const [, key, value] = match;
+      if (key in found) throw new Error(`${where}: only one ${key} line per entry.`);
+      if (!value) throw new Error(`${where}: the ${key} line is empty.`);
+      found[key] = value.replace(/\s+/g, " ");
+    }
+
+    const list = (value: string | undefined) =>
+      (value ?? "")
         .split(",")
-        .map((keyword) => keyword.trim().toLowerCase())
+        .map((item) => item.trim())
         .filter(Boolean);
-      if (keywords.length === 0) throw new Error(`${where}: the match line has no keywords.`);
+
+    const keywords = list(found.match).map((keyword) => keyword.toLowerCase());
+    if (found.match && keywords.length === 0) throw new Error(`${where}: the match line has no keywords.`);
+
+    const cards = list(found.cards);
+    for (const slug of cards) {
+      if (!slugs.has(slug)) throw new Error(`${where}: unknown product "${slug}" in the cards line.`);
     }
 
     const answer = stripComments(body);
     if (!answer) throw new Error(`${where}: the answer is empty.`);
     if (/^#/m.test(answer)) throw new Error(`${where}: use "## " for questions and no other headings.`);
 
-    return { question, answer, keywords };
+    return { question, answer, keywords, quick: found.quick ?? null, cards, offerTeam };
   });
 
-  if (faqCache.length === 0) throw new Error(`${BUSINESS_ID}/knowledge/${file} has no "## Question?" entries.`);
-  return faqCache;
+  if (entries.length === 0) throw new Error(`${BUSINESS_ID}/knowledge/${file} has no "## Question?" entries.`);
+  qaCache.set(file, entries);
+  return entries;
+}
+
+/** `faq.md`: part of Mila's knowledge, and the main source for quick answers mode. */
+export function getFaqEntries(): FaqEntry[] {
+  return parseQaFile("faq.md");
+}
+
+/** `quick-answers.md`: extra answers for quick answers mode only, such as brewing help (owner, C6 Q1). */
+export function getQuickAnswerEntries(): FaqEntry[] {
+  return parseQaFile(QUICK_ANSWERS_FILE);
 }
 
 // ---------------------------------------------------------------------------
@@ -221,5 +267,6 @@ export function validateBusiness(): void {
   getProducts();
   getKnowledge();
   getFaqEntries();
+  getQuickAnswerEntries();
   getCatalogue();
 }

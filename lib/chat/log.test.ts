@@ -17,6 +17,7 @@ describe("turn log", () => {
     expect(Object.keys(line)).toEqual([
       "evt",
       "mode",
+      "fallback",
       "status",
       "iterations",
       "tools",

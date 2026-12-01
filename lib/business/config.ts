@@ -76,7 +76,42 @@ const configSchema = z
         /** The per-IP daily limit (C5). "{retryAfter}" as in `rateLimited`. */
         dailyLimit: text.includes("{retryAfter}", { message: 'Must contain "{retryAfter}".' }),
         refusal: text,
-        fallbackIntro: text,
+      }),
+      /**
+       * Quick answers mode (C6): scripted replies when the AI can't be used.
+       * "{placeholders}" are filled by `lib/chat/fallback`.
+       */
+      fallback: z.object({
+        /** Said once per chat, on the first quick answer. */
+        intro: text,
+        /** Added when the visitor seems to write in another language. */
+        englishOnly: text,
+        unknown: text,
+        /** The follow-up chip that opens the empty lead form. */
+        teamChip: text,
+        lead: text.includes("{responseTime}", { message: 'Must contain "{responseTime}".' }),
+        leadAfterAnswer: text.includes("{responseTime}", { message: 'Must contain "{responseTime}".' }),
+        /** Quick answers can't change the cart (owner, C6 Q2d); they point to the card's button. */
+        addToCart: z.object({ withCards: text, noProduct: text }),
+        recommend: z.object({ one: text, two: text, line: text }),
+        /** Variants are picked from a hash of the message, never at random, so tests are stable. */
+        smallTalk: z.object({
+          greeting: z.array(text).min(1),
+          thanks: z.array(text).min(1),
+          goodbye: z.array(text).min(1),
+          howAreYou: z.array(text).min(1),
+        }),
+        shipping: z.object({ ships: text, duties: text, cartFree: text, cartAway: text, notShipped: text }),
+        cart: z.object({ empty: text, away: text, free: text }),
+        product: z.object({
+          milk: text,
+          brew: text,
+          taste: text,
+          price: text,
+          caffeine: text,
+          origin: text,
+          about: text,
+        }),
       }),
       /**
        * Widget chrome (C3). "{name}" becomes the bot's name and "{time}" a

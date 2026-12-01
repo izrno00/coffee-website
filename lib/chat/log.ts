@@ -17,10 +17,22 @@ export type TurnLimit =
   | "budget" // no API key, or the API said billing, auth or spend limit
   | "unavailable"; // production without CHAT_SESSION_SECRET
 
+/** Why a turn was answered in quick answers mode (C6, Tech.md 7.9). */
+export type FallbackReason =
+  | "no_key" // ANTHROPIC_API_KEY missing
+  | "secret" // production without CHAT_SESSION_SECRET
+  | "global" // global day cap
+  | "spend" // spend guard
+  | "api" // the API said auth, permission, billing or spend limit; sets the 10-minute flag
+  | "flag" // the 10-minute "AI unavailable" flag is still set
+  | "simulated"; // development: x-chat-simulate
+
 export type TurnLog = {
   evt: "chat_turn";
-  /** "ai" for a streamed turn, null when the request was refused before streaming. */
-  mode: "ai" | null;
+  /** "ai" or "fallback" (quick answers) for a streamed turn, null when the request was refused before streaming. */
+  mode: "ai" | "fallback" | null;
+  /** Why quick answers answered, for a "fallback" turn. */
+  fallback: FallbackReason | null;
   status: number;
   iterations: number;
   tools: string[];
@@ -44,6 +56,7 @@ export function emptyTurnLog(): TurnLog {
   return {
     evt: "chat_turn",
     mode: null,
+    fallback: null,
     status: 200,
     iterations: 0,
     tools: [],
@@ -65,6 +78,7 @@ export function formatTurnLog(entry: TurnLog): string {
   const line: TurnLog = {
     evt: "chat_turn",
     mode: entry.mode,
+    fallback: entry.fallback,
     status: entry.status,
     iterations: entry.iterations,
     tools: entry.tools.filter((name) => /^[a-z_]{1,40}$/.test(name)),

@@ -104,17 +104,57 @@ describe("POST /api/chat", () => {
     expect(terminal(list)).toEqual([{ type: "error", message: "Something went wrong, please try again.", retryable: true }]);
   });
 
-  it("ends an auth or billing failure with a budget limit", async () => {
+  it("C6: an auth or billing error gives quick answers, sets the flag, and AI mode comes back when it expires", async () => {
+    // Development, so the flag can be shortened to 1 s; it has expired before the next test runs.
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("CHAT_UNAVAILABLE_TTL_SEC", "1");
     runTurn.mockRejectedValue(Anthropic.APIError.generate(402, { type: "error", error: { type: "billing_error", message: "x" } }, "x", new Headers()));
-    const list = await events(await post(valid));
-    expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
+
+    const first = await events(await post(valid));
+    expect(first[0]).toEqual({ type: "mode", value: "ai" });
+    expect(first).toContainEqual({ type: "mode", value: "fallback" });
+    expect(first.some((event) => event.type === "text")).toBe(true);
+    expect(terminal(first)).toEqual([{ type: "done" }]);
+    expect(runTurn).toHaveBeenCalledTimes(1);
+
+    // While the flag is set, no model call at all.
+    const second = await events(await post(valid));
+    expect(second[0]).toEqual({ type: "mode", value: "fallback" });
+    expect(runTurn).toHaveBeenCalledTimes(1);
+
+    // Once it expires, AI mode again, without a restart.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    runTurn.mockImplementation(async ({ emit }) => {
+      emit({ type: "text", delta: "Back!" });
+      return summary;
+    });
+    const third = await events(await post(valid));
+    expect(third[0]).toEqual({ type: "mode", value: "ai" });
+    expect(runTurn).toHaveBeenCalledTimes(2);
   });
 
-  it("gives a budget limit without calling the model when there's no API key", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  it("C6: an auth error after AI text ends with a retryable error, never mixed with quick answers", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("CHAT_UNAVAILABLE_TTL_SEC", "1");
+    runTurn.mockImplementation(async ({ emit }) => {
+      emit({ type: "text", delta: "Let me check" });
+      throw Anthropic.APIError.generate(401, { type: "error", error: { type: "authentication_error", message: "x" } }, "x", new Headers());
+    });
     const list = await events(await post(valid));
+    expect(list.some((event) => event.type === "mode" && event.value === "fallback")).toBe(false);
+    expect(terminal(list)).toEqual([{ type: "error", message: "Something went wrong, please try again.", retryable: true }]);
+  });
+
+  it("C6: no API key gives quick answers without calling the model, logged as fallback", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const list = await events(await post({ ...valid, messages: [{ role: "user", text: "Do you have decaf?" }] }));
     expect(runTurn).not.toHaveBeenCalled();
-    expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
+    expect(list[0]).toEqual({ type: "mode", value: "fallback" });
+    expect(list.filter((event) => event.type === "products")).toHaveLength(1);
+    expect(terminal(list)).toEqual([{ type: "done" }]);
+    const [line] = await flushAfter();
+    expect(JSON.parse(line)).toMatchObject({ mode: "fallback", fallback: "no_key", costUsd: 0, status: 200 });
+    expect(line).not.toContain("decaf");
   });
 
   it("stops the model call and closes the stream when the visitor leaves", async () => {
@@ -228,7 +268,9 @@ describe("POST /api/chat: protection (C5)", () => {
 
       const list = await events(await post(valid));
       expect(runTurn).not.toHaveBeenCalled();
-      expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
+      // Quick answers mode instead (C6).
+      expect(list[0]).toEqual({ type: "mode", value: "fallback" });
+      expect(terminal(list)).toEqual([{ type: "done" }]);
     } finally {
       vi.useRealTimers();
     }
@@ -287,6 +329,8 @@ describe("POST /api/chat: protection (C5)", () => {
     vi.stubEnv("NODE_ENV", "production");
     const list = await events(await post(valid));
     expect(runTurn).not.toHaveBeenCalled();
-    expect(terminal(list)).toEqual([expect.objectContaining({ type: "limit", reason: "budget" })]);
+    // Quick answers mode, without counting anything (C6).
+    expect(list[0]).toEqual({ type: "mode", value: "fallback" });
+    expect(terminal(list)).toEqual([{ type: "done" }]);
   });
 });

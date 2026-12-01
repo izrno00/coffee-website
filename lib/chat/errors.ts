@@ -8,9 +8,10 @@ import type { ChatEvent } from "./protocol";
  * classes only, never message matching. The SDK has already retried
  * transient failures (2 retries) by the time an error reaches us.
  *
- * Until C6, everything that means "the AI can't be used" (auth, permission,
- * billing, the Console spend limit, no key) ends as `limit/budget`. C6 turns
- * those into quick answers mode.
+ * "unavailable" (auth, permission, billing, the Console spend limit) means
+ * the AI can't be used: the route answers in quick answers mode instead
+ * (C6, Tech.md 7.9). Only when some of the AI reply was already shown does it
+ * end the turn here, as a retryable error, so AI and scripted text never mix.
  */
 
 export type ErrorKind = "aborted" | "transient" | "unavailable" | "bad_request" | "unknown";
@@ -39,7 +40,7 @@ export function classifyError(error: unknown): ErrorKind {
   return "unknown";
 }
 
-export type ErrorMessages = { error: string; budget: string };
+export type ErrorMessages = { error: string };
 
 /** The terminal event for an error, or null when the visitor has gone (aborted). */
 export function errorToEvent(error: unknown, messages: ErrorMessages): ChatEvent | null {
@@ -47,8 +48,7 @@ export function errorToEvent(error: unknown, messages: ErrorMessages): ChatEvent
   switch (kind) {
     case "aborted":
       return null;
-    case "unavailable":
-      return { type: "limit", reason: "budget", message: messages.budget };
+    case "unavailable": // Retry goes to quick answers mode while the "AI unavailable" flag is set.
     case "transient":
     case "unknown":
       return { type: "error", message: messages.error, retryable: true };

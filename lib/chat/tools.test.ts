@@ -70,7 +70,7 @@ describe("get_shipping_quote", () => {
   it("quotes both methods with the region's estimate", () => {
     const outcome = runTool("get_shipping_quote", { country: "gb", method: "both" }, state());
     expect(outcome.isError).toBe(false);
-    expect(outcome.content).toContain("Shipping to United Kingdom:");
+    expect(outcome.content).toContain("Shipping to the United Kingdom:");
     expect(outcome.content).toContain("Standard: $6.95, 5 to 8 business days after dispatch. Free on orders of $45.00 or more.");
     expect(outcome.content).toContain("Express: $14.95, 2 to 4 business days after dispatch. Express is never free.");
     expect(outcome.content).toContain("ships within 48 hours of roasting");

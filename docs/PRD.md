@@ -212,7 +212,7 @@ Owner, 2026-11-29: protection is built to be safe for a public, shareable link (
 
 When the AI can't be used, Mila switches to scripted **quick answers** from the FAQ and the catalogue instead of going silent:
 - **When:** no API key, the spend guard has tripped, or the API reports billing or authentication errors.
-- **What she can do:** product cards, the lead form, a Contact link and suggested questions.
+- **What she can do:** product cards, the lead form, a Contact link and suggested questions. Also (owner, C6): shipping cost and time for a named country, the distance to free shipping from the cart, and answers about the coffee whose page the visitor is on. She can't add to the cart; she points to the card's Add to cart button.
 - **What changes:** the header status line says "Quick answers mode" and she tells the visitor once.
 - **Language:** quick answers are in English.
 - **Transient errors** (overloaded, network) still show the normal error with Retry.

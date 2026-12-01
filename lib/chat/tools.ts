@@ -2,13 +2,14 @@ import "server-only";
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { DELIVERY_REGIONS, getConfig, type DeliveryRegion } from "@/lib/business/config";
+import { getConfig } from "@/lib/business/config";
 import { formatDayRange, formatList, formatPrice } from "@/lib/business/format";
 import { getProduct, getProducts } from "@/lib/business/products";
 import { EMAIL_PATTERN } from "@/lib/leads";
-import { formatCents, isFreeStandardShipping, centsToFreeShipping } from "@/lib/pricing";
+import { formatCents } from "@/lib/pricing";
 import { cartSubtotalCents, describeCartLines, describeSubtotal, type ContextCartLine } from "./context";
 import type { CartAddItem, ChatEvent, ProductCard } from "./protocol";
+import { shippingFacts } from "./shipping";
 
 /**
  * Mila's four tools (Tech.md 7.7). Definitions are strict and byte-stable
@@ -254,43 +255,29 @@ const shippingInput = z.object({
   method: z.enum(["standard", "express", "both"]),
 });
 
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-
-/** "US", "CA" and "GB" have their own estimates; every other allowed country counts as EU. */
-const regionOf = (country: string): DeliveryRegion =>
-  (DELIVERY_REGIONS as readonly string[]).includes(country) ? (country as DeliveryRegion) : "EU";
-
 function shippingQuote(input: unknown, state: TurnState): ToolOutcome {
   const parsed = shippingInput.safeParse(input);
   if (!parsed.success) return fail(`Invalid input. ${describeIssues(parsed.error)}`);
 
   const config = getConfig();
-  // "UK" is a common way to write GB.
-  const country = parsed.data.country === "UK" ? "GB" : parsed.data.country;
   const { method } = parsed.data;
-  const shipsThere = country === "EU" || config.checkout.allowedCountries.includes(country);
-  const countryName = country === "EU" ? "the EU" : (regionNames.of(country) ?? country);
+  const facts = shippingFacts(parsed.data.country, state.cart);
+  const { country, countryName, region, standard, express, threshold, freeStandard } = facts;
+  const subtotal = facts.subtotalCents;
 
-  if (!shipsThere) {
+  if (!facts.shipsThere) {
     return {
       content: `We don't ship to ${countryName} (${country}). We ship only to the US, Canada, the UK and the 27 EU countries.`,
       isError: false,
     };
   }
 
-  const region = regionOf(country);
-  const estimate = config.checkout.deliveryEstimates[region];
-  const { standard, express } = config.checkout.shipping;
-  const threshold = config.shop.freeShippingThreshold;
-  const subtotal = cartSubtotalCents(state.cart);
-  const freeStandard = isFreeStandardShipping(subtotal, threshold);
-
   const standardLine = freeStandard
-    ? `Standard: free for this cart (subtotal ${formatCents(subtotal)}, free from ${formatPrice(threshold)}), normally ${formatPrice(standard.price)}. ${formatDayRange(estimate.standard)} business days after dispatch.`
-    : `Standard: ${formatPrice(standard.price)}, ${formatDayRange(estimate.standard)} business days after dispatch. Free on orders of ${formatPrice(threshold)} or more${
-        subtotal > 0 ? `; this cart (${formatCents(subtotal)}) is ${formatCents(centsToFreeShipping(subtotal, threshold))} away` : ""
+    ? `Standard: free for this cart (subtotal ${formatCents(subtotal)}, free from ${formatPrice(threshold)}), normally ${formatPrice(standard.price)}. ${formatDayRange(standard.days)} business days after dispatch.`
+    : `Standard: ${formatPrice(standard.price)}, ${formatDayRange(standard.days)} business days after dispatch. Free on orders of ${formatPrice(threshold)} or more${
+        subtotal > 0 ? `; this cart (${formatCents(subtotal)}) is ${formatCents(facts.missingCents)} away` : ""
       }.`;
-  const expressLine = `Express: ${formatPrice(express.price)}, ${formatDayRange(estimate.express)} business days after dispatch. Express is never free.`;
+  const expressLine = `Express: ${formatPrice(express.price)}, ${formatDayRange(express.days)} business days after dispatch. Express is never free.`;
 
   const lines = [
     `Shipping to ${countryName}${region === "EU" && country !== "EU" ? " (EU rates and times)" : ""}:`,

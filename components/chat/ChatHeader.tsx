@@ -59,6 +59,8 @@ const SIMULATIONS = [
   "cart",
   "lead",
   "lead-form",
+  "unavailable",
+  "transient",
 ] as const;
 
 /**

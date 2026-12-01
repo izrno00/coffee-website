@@ -446,13 +446,18 @@ The tag never reaches the visitor. This is a tag, not a tool, because text befor
   - Without calling the API: `ANTHROPIC_API_KEY` missing, the spend guard has tripped, or `CHAT_SESSION_SECRET` is missing in production.
   - After the API returns an auth, permission or billing error (including the Console spend limit). That error also sets a 10-minute "AI unavailable" flag in the limit store, after which AI mode is tried again.
   - Transient errors (429, 5xx, overloaded, connection) are **not** fallback; they are retryable errors.
-- **How it answers:** pure functions.
-  - `matchFaq()` scores token overlap with FAQ questions plus `match:` keywords, with a threshold.
-  - `recommend()` scores products from frontmatter (roast, notes, `milkFriendly`, `brewMethods`, decaf words).
-  - `intent()` picks between lead, recommendation, FAQ, small talk and unknown.
-- **Output:** the same protocol. `mode: "fallback"` first, then text in a few chunks, then cards or an empty lead form (`lead_draft` with `mode: "form"`), then related FAQ questions as suggestions.
-- **Language and copy:** English only. A one-time intro, and for unknown questions an honest answer with a Contact link and the lead form offer.
-- **Never mixed:** if AI text was already streamed in the turn, the failure ends that turn with an `error` instead.
+- **The flag:** key `bb:<BUSINESS_ID>:ai-unavailable`, read in parallel with the limit checks. A quick answers turn gives back its global day count (that count is for model turns only). In development `CHAT_UNAVAILABLE_TTL_SEC` shortens the 10 minutes, to test recovery.
+- **Content:**
+  - `faq.md` entries, plus `knowledge/quick-answers.md`, which only quick answers read (brewing help, troubleshooting, a general health answer; owner, C6 Q1).
+  - Optional comment lines per entry, never part of the AI knowledge: `match:` keywords, `quick:` (the answer in Mila's first person where the FAQ talks about her; owner, C6 Q3), `cards:` (product slugs shown with the answer) and `offer-team` (adds the "send a message to the team" chip).
+- **How it answers:** pure functions in `lib/chat/fallback/`.
+  - `matchFaq()` scores keywords (3 per word) and question words (idf-weighted, 0.6), counts generic words ("coffee", "order") low, and gives the exact question a bonus. Threshold 3, tuned with golden tests (every question plus two paraphrases).
+  - `recommend()` scores products from frontmatter with keyword groups; a group word after "no", "not" or "don't" counts against it. Ties go to `order`.
+  - `intent()` order: lead (or the team chip), health (FAQ answer with the disclaimer and a decaf card), shipping to a named country, the cart and free shipping, add to cart (points to the card's button, adds nothing), a product by name or "this one" on its page, recommendation, FAQ, small talk, unknown (owner, C6 Q2).
+- **Output:** the same protocol. `mode: "fallback"` first, then the text in 3 or 4 chunks (under 300 ms in total), then cards or an empty lead form (`lead_draft` with `mode: "form"`, type and message prefilled; owner, C6 Q7), then 2 or 3 suggestions, then `done`.
+- **Language and copy:** English only, from `bot.fallback`. A one-time intro (detected in the history, so Start over brings it back). A message that looks German, Spanish, French or Italian gets "I can only answer in English right now" with the intro, or later with an unknown reply (owner, C6 Q5). Unknown questions get an honest answer, a Contact link and the team chip (owner, C6 Q6).
+- **Never mixed:** if anything after `mode` was already streamed in the turn (text, cards, a cart change), the failure ends that turn with a retryable `error` instead.
+- **Dev simulations** (`x-chat-simulate`, development only) run through the real route: `fallback` (quick answers), `unavailable` (a 401, sets the flag), `transient` (a connection error, ends with Retry).
 
 ### 7.10 Prompt-injection and safety posture
 
@@ -648,6 +653,8 @@ UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
 # Development only: lets scripts/eval/run.mjs skip the limiters (ignored in production)
 EVAL_SECRET=
+# Development only: shortens the 10-minute "AI unavailable" flag, in seconds (C6). Ignored in production
+# CHAT_UNAVAILABLE_TTL_SEC=
 
 # Fallback only (Resend; needs owner approval)
 # RESEND_API_KEY=

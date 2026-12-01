@@ -24,8 +24,21 @@ export const SIMULATIONS = [
   "cart",
   "lead",
   "lead-form",
+  // C6: run through the real route (limits, flag, quick answers), not canned replies.
+  "unavailable",
+  "transient",
 ] as const;
 export type Simulation = (typeof SIMULATIONS)[number];
+
+/**
+ * Simulations the route runs itself through its normal path (C6):
+ * - "fallback": quick answers mode, as when the key is missing;
+ * - "unavailable": the model call fails with a 401, so the route sets the
+ *   10-minute "AI unavailable" flag and answers in quick answers mode;
+ * - "transient": the model call fails with a connection error, so the turn
+ *   ends in a retryable error, never quick answers.
+ */
+export const ROUTE_SIMULATIONS: ReadonlySet<Simulation> = new Set(["fallback", "unavailable", "transient"]);
 
 export function parseSimulation(value: string | null): Simulation | null {
   return (SIMULATIONS as readonly string[]).includes(value ?? "") ? (value as Simulation) : null;
@@ -79,7 +92,7 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
         }
       };
 
-      emit({ type: "mode", value: kind === "fallback" ? "fallback" : "ai" });
+      emit({ type: "mode", value: "ai" });
       switch (kind) {
         case "slow":
           await wait(2500, signal);
@@ -94,11 +107,6 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
         case "budget":
           await wait(500, signal);
           emit({ type: "limit", reason: "budget", message: bot.messages.budget });
-          break;
-        case "fallback":
-          await wait(400, signal);
-          await streamText(`${bot.messages.fallbackIntro}\n\n*(Simulated quick answers reply.)*`, 30);
-          emit({ type: "done" });
           break;
         case "cards":
           await wait(600, signal);
@@ -142,6 +150,10 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
         case "hang":
           // Never ends: the widget's request timeout must end the turn.
           await wait(10 * 60_000, signal);
+          break;
+        default:
+          // ROUTE_SIMULATIONS never reach this function.
+          emit({ type: "error", message: bot.messages.error, retryable: false });
           break;
       }
       try {

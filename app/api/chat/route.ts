@@ -1,15 +1,17 @@
 import { timingSafeEqual } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
 import { checkBotId } from "botid/server";
 import { after } from "next/server";
 import { getBusinessId, getConfig } from "@/lib/business/config";
 import { recordSpend } from "@/lib/chat/budget";
-import { runTurn, type TurnSummary } from "@/lib/chat/engine";
-import { describeError, errorToEvent } from "@/lib/chat/errors";
-import { checkRequest, limitKeys, requestStore, runChecks } from "@/lib/chat/limits";
-import { emptyTurnLog, writeTurnLog, type TurnLimit } from "@/lib/chat/log";
-import { chatRequestSchema, encodeEvent, type ChatErrorBody, type ChatEvent } from "@/lib/chat/protocol";
+import { runTurn, type StreamModel, type TurnSummary } from "@/lib/chat/engine";
+import { classifyError, describeError, errorToEvent } from "@/lib/chat/errors";
+import { emitFallback, fallbackTurn } from "@/lib/chat/fallback";
+import { checkRequest, limitKeys, requestStore, runChecks, TTL, type RequestStore } from "@/lib/chat/limits";
+import { emptyTurnLog, writeTurnLog, type FallbackReason, type TurnLimit } from "@/lib/chat/log";
+import { chatRequestSchema, encodeEvent, type ChatErrorBody, type ChatEvent, type ChatRequest } from "@/lib/chat/protocol";
 import { clientIp, hashId, resolveSession, sessionSecret } from "@/lib/chat/session";
-import { parseSimulation, simulate } from "@/lib/chat/simulate";
+import { parseSimulation, ROUTE_SIMULATIONS, simulate, type Simulation } from "@/lib/chat/simulate";
 
 // POST /api/chat: Mila's streaming endpoint (Tech.md 7). NDJSON events, one per line.
 // No `runtime` export: with cacheComponents on, route handlers run on Node by default.
@@ -40,8 +42,39 @@ function isEvalRequest(request: Request): boolean {
 }
 
 /**
+ * How long the "AI unavailable" flag lasts: 10 minutes (Tech.md 7.9). In
+ * development `CHAT_UNAVAILABLE_TTL_SEC` can shorten it, to test that AI mode
+ * comes back on its own (C6).
+ */
+function unavailableTtl(): number {
+  const override = Number(process.env.CHAT_UNAVAILABLE_TTL_SEC);
+  return process.env.NODE_ENV === "development" && override > 0 ? Math.floor(override) : TTL.aiUnavailable;
+}
+
+/** Development only: a model call that fails like the real API would, so the real error path runs (C6). */
+function failingModel(simulation: Simulation): StreamModel | undefined {
+  if (simulation === "unavailable") {
+    return () => {
+      throw Anthropic.APIError.generate(
+        401,
+        { type: "error", error: { type: "authentication_error", message: "Simulated (x-chat-simulate)" } },
+        "Simulated (x-chat-simulate)",
+        new Headers(),
+      );
+    };
+  }
+  if (simulation === "transient") {
+    return () => {
+      throw new Anthropic.APIConnectionError({ message: "Simulated (x-chat-simulate)" });
+    };
+  }
+  return undefined;
+}
+
+/**
  * Checks in order, all before the model is called (Tech.md 8.3):
  * 1 BotID, 2 session cookie, 3 zod and lengths, 4 to 8 limits (lib/chat/limits).
+ * When the AI can't be used, the turn is answered in quick answers mode (C6, Tech.md 7.9).
  * The log line and the spend are written in `after()`, so they never delay the reply.
  */
 export async function POST(request: Request) {
@@ -93,27 +126,49 @@ export async function POST(request: Request) {
     ...extra,
   });
 
-  /** A turn that can't use the AI: mode, then one budget limit. C6 turns this into quick answers mode. */
-  const budgetTurn = (limit: TurnLimit, headers: ExtraHeaders) => {
-    entry.mode = "ai";
-    entry.limit = limit;
-    entry.totalMs = Date.now() - startedAt;
-    settle();
-    const body =
-      encodeEvent({ type: "mode", value: "ai" }) +
-      encodeEvent({ type: "limit", reason: "budget", message: config.bot.messages.budget });
-    return new Response(encoder.encode(body), { headers: streamHeaders(headers) });
+  /** A whole turn in quick answers mode, without calling the model. */
+  const quickAnswers = (chatRequest: ChatRequest, reason: FallbackReason, headers: ExtraHeaders) => {
+    entry.mode = "fallback";
+    entry.fallback = reason;
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const emit = (event: ChatEvent) => {
+          if (event.type === "text" && entry.ttftMs === null) entry.ttftMs = Date.now() - startedAt;
+          try {
+            controller.enqueue(encoder.encode(encodeEvent(event)));
+          } catch {
+            // The visitor has gone.
+          }
+        };
+        try {
+          await emitFallback(fallbackTurn(chatRequest), emit, request.signal);
+        } catch (error) {
+          // A bug in the scripted answers must still end the turn.
+          console.error(`[chat] quick answers failed: ${describeError(error)}`);
+          entry.errorClass = "fallback";
+          emit({ type: "error", message: config.bot.messages.error, retryable: true });
+        } finally {
+          entry.totalMs = Date.now() - startedAt;
+          settle();
+          try {
+            controller.close();
+          } catch {
+            // Already closed by a cancel.
+          }
+        }
+      },
+    });
+    return new Response(stream, { headers: streamHeaders(headers) });
   };
 
   // 2. The secret and the session cookie. Production without the secret can't count anything.
   const secret = sessionSecret();
-  if (!secret) return budgetTurn("unavailable", {});
-
-  const session = resolveSession(request.headers, secret);
-  const cookie: ExtraHeaders = session.setCookie ? { "Set-Cookie": session.setCookie } : {};
-  const ip = hashId(clientIp(request.headers), secret);
-  entry.ip = ip;
-  entry.session = hashId(session.id, secret);
+  const session = secret ? resolveSession(request.headers, secret) : null;
+  const cookie: ExtraHeaders = session?.setCookie ? { "Set-Cookie": session.setCookie } : {};
+  if (secret && session) {
+    entry.ip = hashId(clientIp(request.headers), secret);
+    entry.session = hashId(session.id, secret);
+  }
 
   // 3. Parse and validate.
   let body: unknown;
@@ -126,10 +181,11 @@ export async function POST(request: Request) {
   if (!parsed.success) return refuse(json(400, { error: "invalid" }, cookie), { errorClass: "invalid" });
   const chatRequest = parsed.data;
 
-  // Development only: show a widget state without real failures or API cost (C3).
+  // Development only: show a widget state without real failures or API cost (C3, C6).
+  let simulation: Simulation | null = null;
   if (process.env.NODE_ENV === "development") {
-    const simulation = parseSimulation(request.headers.get("x-chat-simulate"));
-    if (simulation) {
+    simulation = parseSimulation(request.headers.get("x-chat-simulate"));
+    if (simulation && !ROUTE_SIMULATIONS.has(simulation)) {
       settle();
       return simulate(simulation, request.signal);
     }
@@ -143,28 +199,64 @@ export async function POST(request: Request) {
     });
   }
 
-  // 4 to 8. Burst, IP day, session cap, global day, spend guard.
+  // Without the secret nothing can be counted, so no model call (Tech.md 7.9).
+  if (!secret) {
+    entry.limit = "unavailable";
+    return quickAnswers(chatRequest, "secret", cookie);
+  }
+
+  // 4 to 8. Burst, IP day, session cap, global day, spend guard; and the "AI unavailable" flag, in parallel.
   const evalBypass = isEvalRequest(request);
   if (evalBypass) entry.eval = true;
   const store = requestStore();
   const keys = limitKeys(getBusinessId());
   const now = new Date();
-  const outcome = await runChecks({
-    store,
-    keys,
-    ip,
-    session: entry.session,
-    limits: { ...config.chat.limits, maxUserMessagesPerSession: config.chat.maxUserMessagesPerSession },
-    budget: config.chat.budget,
-    now,
-    evalBypass,
-  });
+  const [outcome, flagTtl] = await Promise.all([
+    runChecks({
+      store,
+      keys,
+      ip: entry.ip!,
+      session: entry.session!,
+      limits: { ...config.chat.limits, maxUserMessagesPerSession: config.chat.maxUserMessagesPerSession },
+      budget: config.chat.budget,
+      now,
+      evalBypass,
+    }),
+    store.ttl(keys.aiUnavailable()),
+  ]);
   entry.store = store.label();
 
   if (outcome.kind === "reject") {
     return refuse(json(outcome.status, outcome.body, cookie, outcome.retryAfter), { limit: outcome.limit });
   }
-  if (outcome.kind === "budget") return budgetTurn(outcome.limit, cookie);
+  if (outcome.kind === "budget") {
+    entry.limit = outcome.limit;
+    return quickAnswers(chatRequest, outcome.limit, cookie);
+  }
+
+  // The global day count is for model turns only (C5); a quick answers turn gives it back.
+  const globalKey = keys.globalDay(now);
+  const giveBackGlobal = async (s: RequestStore) => {
+    if (!outcome.counted.includes(globalKey)) return;
+    try {
+      await s.decrement(globalKey);
+    } catch (error) {
+      console.warn(`[chat] global count not given back: ${describeError(error)}`);
+    }
+  };
+
+  const noModel: FallbackReason | null = !process.env.ANTHROPIC_API_KEY
+    ? "no_key"
+    : simulation === "fallback"
+      ? "simulated"
+      : flagTtl > 0
+        ? "flag"
+        : null;
+  if (noModel) {
+    entry.limit = noModel === "no_key" ? "budget" : null;
+    await giveBackGlobal(store);
+    return quickAnswers(chatRequest, noModel, cookie);
+  }
 
   // 9. Stream the turn. Every turn ends with exactly one done, error or limit.
   const abort = new AbortController();
@@ -174,12 +266,15 @@ export async function POST(request: Request) {
     async start(controller) {
       let open = true;
       let firstTextAt: number | null = null;
+      /** Anything after `mode` reached the visitor (text, cards, a cart change, a lead card). */
+      let contentSent = false;
       let summary: TurnSummary | undefined;
       let failed = false;
 
       const emit = (event: ChatEvent) => {
         if (!open) return;
         if (event.type === "text" && firstTextAt === null) firstTextAt = Date.now();
+        if (event.type !== "mode") contentSent = true;
         try {
           controller.enqueue(encoder.encode(encodeEvent(event)));
         } catch {
@@ -191,32 +286,39 @@ export async function POST(request: Request) {
       emit({ type: "mode", value: "ai" });
 
       try {
-        if (!process.env.ANTHROPIC_API_KEY) {
-          // Until C6 (quick answers mode), a missing key reads as the AI being unavailable.
-          entry.limit = "budget";
-          emit({ type: "limit", reason: "budget", message: config.bot.messages.budget });
-        } else {
-          summary = await runTurn({
-            messages: chatRequest.messages,
-            context: chatRequest.context,
-            emit,
-            signal: abort.signal,
-            onSummary: (value) => (summary = value),
-          });
-          emit({ type: "done", ...(isDev ? { usage: summary.usage } : {}) });
-        }
-      } catch (error) {
-        const event = errorToEvent(error, {
-          error: config.bot.messages.error,
-          budget: config.bot.messages.budget,
+        summary = await runTurn({
+          messages: chatRequest.messages,
+          context: chatRequest.context,
+          emit,
+          signal: abort.signal,
+          onSummary: (value) => (summary = value),
+          ...(simulation ? { model: failingModel(simulation) } : {}),
         });
-        if (event?.type === "limit") {
+        emit({ type: "done", ...(isDev ? { usage: summary.usage } : {}) });
+      } catch (error) {
+        const kind = classifyError(error);
+        if (kind === "unavailable" && !contentSent) {
+          // Auth, permission, billing or the Console spend cap: quick answers for this turn,
+          // and the flag keeps the next 10 minutes off the API (Tech.md 7.9).
+          entry.mode = "fallback";
+          entry.fallback = "api";
           entry.limit = "budget";
-          entry.errorClass = errorClassName(error); // auth, billing or the Console spend cap
-
-          if (isDev) console.warn(`[chat] ${describeError(error)}`);
-          emit(event);
+          entry.errorClass = errorClassName(error);
+          console.warn(`[chat] AI unavailable, quick answers for ${unavailableTtl()} s: ${describeError(error)}`);
+          try {
+            await store.increment(keys.aiUnavailable(), unavailableTtl());
+          } catch (flagError) {
+            console.warn(`[chat] AI unavailable flag not set: ${describeError(flagError)}`);
+          }
+          await giveBackGlobal(store);
+          try {
+            await emitFallback(fallbackTurn(chatRequest), emit, abort.signal);
+          } catch (fallbackError) {
+            console.error(`[chat] quick answers failed: ${describeError(fallbackError)}`);
+            emit({ type: "error", message: config.bot.messages.error, retryable: true });
+          }
         } else {
+          const event = errorToEvent(error, { error: config.bot.messages.error });
           failed = true;
           entry.errorClass = event ? errorClassName(error) : "aborted";
           if (event?.type === "error" && !event.retryable) console.error(`[chat] ${describeError(error)}`);
