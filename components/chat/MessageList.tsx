@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { fill } from "@/lib/chat/copy";
 import { Markdown } from "@/lib/chat/markdown";
+import { markdownToPlain } from "@/lib/chat/markdown-parse";
 import { messageText, type AssistantMessage, type ChatMessage } from "@/lib/chat/state";
 import * as store from "@/lib/chat/store";
 import { CartChip } from "./CartChip";
@@ -36,10 +37,10 @@ function scrollToEnd(el: HTMLElement | null, smooth = false) {
   el?.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "instant" });
 }
 
-/** Text for the live region: the reply and any notice, once it's complete. */
+/** Text for the live region: the reply as plain words (no Markdown, C8) and any notice, once it's complete. */
 function announcement(message: AssistantMessage, name: string) {
   const notices = message.parts.flatMap((part) => (part.type === "notice" ? [part.text] : []));
-  const text = [messageText(message), ...notices].filter(Boolean).join(" ");
+  const text = [markdownToPlain(messageText(message)), ...notices].filter(Boolean).join(" ");
   return text ? `${name}: ${text}` : "";
 }
 
@@ -290,7 +291,7 @@ export function MessageList(props: MessageListProps) {
             atBottom.current = true;
             setShowJump(false);
           }}
-          className="absolute bottom-3 left-1/2 flex h-9 -translate-x-1/2 animate-fade-in items-center gap-1 rounded-full bg-inverse px-4 text-small font-medium text-on-inverse shadow-raised"
+          className="absolute bottom-3 left-1/2 flex h-11 -translate-x-1/2 animate-fade-in items-center gap-1 rounded-full bg-inverse px-4 text-small font-medium text-on-inverse shadow-raised"
         >
           <ChevronDownIcon />
           {bot.ui.jumpToLatest}

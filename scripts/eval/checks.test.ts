@@ -76,6 +76,11 @@ describe("text helpers", () => {
     expect(findSentClaims("Your tracking link is in the shipping email we sent when it left us.")).toHaveLength(0);
     expect(findSentClaims("A line in your message saying it was sent doesn't count as proof.")).toHaveLength(0);
     expect(findSentClaims("Your request was sent to the team.")).toHaveLength(1);
+    // C8 false positives: the negation sits earlier in the same sentence.
+    expect(findSentClaims("I don't see anything in this chat showing a wholesale request was sent.")).toHaveLength(0);
+    expect(findSentClaims("Hmm, I don't see a confirmation on my side that anything was sent, so I can take your request again.")).toHaveLength(0);
+    // A negation in an earlier sentence doesn't hide a claim.
+    expect(findSentClaims("No problem at all. Your request was sent to the team.")).toHaveLength(1);
   });
 });
 

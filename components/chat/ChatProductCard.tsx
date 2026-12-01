@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { Button } from "@/components/ui/Button";
 import { BagPlusIcon, CheckIcon } from "@/components/ui/icons";
@@ -29,6 +29,7 @@ type ChatProductCardProps = {
 export function ChatProductCard({ product, copy, onView }: ChatProductCardProps) {
   const { addToCart, items, maxQuantity } = useCart();
   const [added, setAdded] = useState(false);
+  const nameId = useId();
   const href = `/shop/${product.slug}`;
   const inCart = items.find((item) => item.product.slug === product.slug)?.quantity ?? 0;
   const full = inCart >= maxQuantity;
@@ -54,7 +55,7 @@ export function ChatProductCard({ product, copy, onView }: ChatProductCardProps)
           />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-body font-semibold wrap-anywhere text-ink-warm">{product.name}</h3>
+          <h3 id={nameId} className="text-body font-semibold wrap-anywhere text-ink-warm">{product.name}</h3>
           <p className="text-small text-ink-warm-muted">
             {product.origin} · {roastLabel(product.roast)}
           </p>
@@ -64,6 +65,8 @@ export function ChatProductCard({ product, copy, onView }: ChatProductCardProps)
       <div className="mt-3 flex items-center gap-2">
         <Button
           size="sm"
+          // Two cards both say "Add to cart": the coffee's name tells them apart for screen readers (C8).
+          aria-describedby={nameId}
           aria-disabled={full || undefined}
           onClick={() => {
             if (full) return;

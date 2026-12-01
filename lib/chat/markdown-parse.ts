@@ -204,3 +204,25 @@ export function parseMarkdown(src: string, options: Options = {}): Block[] {
   }
   return blocks;
 }
+
+const inlineText = (nodes: Inline[]): string =>
+  nodes.map((node) => (node.type === "text" ? node.text : node.type === "br" ? " " : inlineText(node.children))).join("");
+
+/** A list item read on its own: ends with a full stop unless it already has punctuation. */
+const asSentence = (text: string) => (/[.!?:…]$/.test(text) ? text : `${text}.`);
+
+/**
+ * The reply as plain text, for the screen reader live region (C8): the words a
+ * sighted visitor sees, without `**`, link targets or list markers.
+ */
+export function markdownToPlain(src: string): string {
+  return parseMarkdown(src)
+    .flatMap((block) =>
+      block.type === "p"
+        ? [inlineText(block.children)]
+        : block.items.map((item) => asSentence(inlineText(item).trim())),
+    )
+    .map((text) => text.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ");
+}

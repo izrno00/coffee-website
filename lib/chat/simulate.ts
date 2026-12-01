@@ -2,6 +2,7 @@ import "server-only";
 
 import { getConfig } from "@/lib/business/config";
 import { getProducts } from "@/lib/business/products";
+import { requestStore, type RequestStore } from "./limits";
 import { encodeEvent, type ChatEvent } from "./protocol";
 import { toProductCard } from "./tools";
 
@@ -27,21 +28,56 @@ export const SIMULATIONS = [
   // C6: run through the real route (limits, flag, quick answers), not canned replies.
   "unavailable",
   "transient",
+  // C8 failure drills: a cut connection, a broken stream and a server error page...
+  "drop",
+  "malformed",
+  "server-500",
+  // ...and, through the real route, an Upstash outage and a tripped spend guard.
+  "upstash-down",
+  "spend-guard",
 ] as const;
 export type Simulation = (typeof SIMULATIONS)[number];
 
 /**
- * Simulations the route runs itself through its normal path (C6):
+ * Simulations the route runs itself through its normal path (C6, C8):
  * - "fallback": quick answers mode, as when the key is missing;
  * - "unavailable": the model call fails with a 401, so the route sets the
  *   10-minute "AI unavailable" flag and answers in quick answers mode;
  * - "transient": the model call fails with a connection error, so the turn
- *   ends in a retryable error, never quick answers.
+ *   ends in a retryable error, never quick answers;
+ * - "upstash-down": every limit store call fails, so each one falls back to
+ *   memory with a warning log, and the turn runs normally (a real model call);
+ * - "spend-guard": the spend totals read as over budget, so the real guard
+ *   sends the turn to quick answers mode without calling the model.
  */
-export const ROUTE_SIMULATIONS: ReadonlySet<Simulation> = new Set(["fallback", "unavailable", "transient"]);
+export const ROUTE_SIMULATIONS: ReadonlySet<Simulation> = new Set([
+  "fallback",
+  "unavailable",
+  "transient",
+  "upstash-down",
+  "spend-guard",
+]);
 
 export function parseSimulation(value: string | null): Simulation | null {
   return (SIMULATIONS as readonly string[]).includes(value ?? "") ? (value as Simulation) : null;
+}
+
+/**
+ * Development only (C8 drills): the limit store as it behaves during an
+ * Upstash outage, or with the spend guard tripped. `null` for every other
+ * simulation, so the route uses the real store.
+ */
+export function drillStore(simulation: Simulation | null, real: () => RequestStore = () => requestStore()): RequestStore | null {
+  if (simulation === "upstash-down") {
+    const down = () => Promise.reject(new Error("Simulated Upstash outage (x-chat-simulate)"));
+    return requestStore({ kind: "upstash", window: down, increment: down, decrement: down, ttl: down, addFloat: down, getFloat: down });
+  }
+  if (simulation === "spend-guard") {
+    // Only the spend totals are read with getFloat (lib/chat/budget.ts).
+    // Object.create, not a spread: the memory store's methods live on its prototype.
+    return Object.assign(Object.create(real()) as RequestStore, { getFloat: async () => Number.POSITIVE_INFINITY });
+  }
+  return null;
 }
 
 const wait = (ms: number, signal: AbortSignal) =>
@@ -77,6 +113,13 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
   if (kind === "rate") return json(429, { reason: "rate", retryAfter: 40 }, 40);
   if (kind === "session") return json(429, { reason: "session" });
   if (kind === "verify") return json(403, { reason: "verify" });
+  if (kind === "server-500") {
+    // A crashed function or a proxy error page: not JSON, not a stream.
+    return new Response("<!doctype html><title>500</title><h1>Internal Server Error</h1>", {
+      status: 500,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -150,6 +193,18 @@ export function simulate(kind: Simulation, signal: AbortSignal): Response {
         case "hang":
           // Never ends: the widget's request timeout must end the turn.
           await wait(10 * 60_000, signal);
+          break;
+        case "drop":
+          // The connection dies mid-reply: the widget keeps the partial text and offers Retry.
+          await wait(500, signal);
+          await streamText("*(Simulated reply.)* Our roast days are Monday and", 80);
+          controller.error(new TypeError("Simulated network drop (x-chat-simulate)"));
+          return;
+        case "malformed":
+          // Broken lines are skipped and the stream ends without done, error or limit.
+          await wait(500, signal);
+          await streamText("*(Simulated reply.)* Here is the first half", 80);
+          if (!signal.aborted) controller.enqueue(encoder.encode('{"type":"text","delta":\n<!doctype html>\n{"type":"surprise"}\n'));
           break;
         default:
           // ROUTE_SIMULATIONS never reach this function.

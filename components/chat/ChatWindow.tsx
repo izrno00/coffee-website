@@ -182,7 +182,7 @@ export default function ChatWindow({ id, config, open, isPhone, onMinimize }: Ch
       data-chat-hide
       data-theme="light"
       aria-labelledby={titleId}
-      className="chat-dialog z-40 animate-pop-in flex-col overflow-clip bg-surface text-ink-warm open:flex sm:rounded-card sm:shadow-raised"
+      className="chat-dialog z-40 animate-pop-in flex-col overflow-clip bg-surface text-ink-warm open:flex"
     >
       <ChatHeader
         titleId={titleId}

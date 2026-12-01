@@ -142,3 +142,50 @@ describe("cart_add in a real turn (scenario 10)", () => {
     });
   });
 });
+
+describe("C8 failure drills end in a clear state", () => {
+  // The real dev simulations, fed to the real client turn.
+  const fromSimulation = async (kind: "drop" | "malformed" | "server-500" | "hang") => {
+    const { simulate } = await import("./simulate");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => simulate(kind, init.signal ?? new AbortController().signal)),
+    );
+  };
+
+  it.each(["drop", "malformed"] as const)("%s: keeps the partial text and offers Retry", async (kind) => {
+    fakeWindow();
+    configureClient(settings(fakeCart({})));
+    await fromSimulation(kind);
+
+    await sendTurn("When do you roast?");
+
+    const reply = lastAssistant();
+    expect(reply.status).toBe("error");
+    expect(reply.parts[0]).toMatchObject({ type: "text", text: expect.stringContaining("Simulated reply") });
+    expect(reply.parts.at(-1)).toEqual({ type: "notice", kind: "error", text: "Oops", retryable: true });
+  });
+
+  it("server-500: a non-JSON error page ends in the error state with Retry", async () => {
+    fakeWindow();
+    configureClient(settings(fakeCart({})));
+    await fromSimulation("server-500");
+
+    await sendTurn("Hello");
+
+    const reply = lastAssistant();
+    expect(reply.status).toBe("error");
+    expect(reply.parts).toEqual([{ type: "notice", kind: "error", text: "Oops", retryable: true }]);
+  });
+
+  it("hang: no events for requestTimeoutMs ends the turn with Retry", async () => {
+    fakeWindow();
+    configureClient({ ...settings(fakeCart({})), requestTimeoutMs: 50 });
+    await fromSimulation("hang");
+
+    await sendTurn("Hello");
+
+    expect(lastAssistant().status).toBe("error");
+    expect(lastAssistant().parts.at(-1)).toMatchObject({ type: "notice", kind: "error", retryable: true });
+  });
+});

@@ -5,7 +5,7 @@ import type { ChatEvent } from "./protocol";
 
 /**
  * SDK errors -> the event that ends the turn (Tech.md 10). Typed error
- * classes only, never message matching. The SDK has already retried
+ * classes only, with one documented exception (`isCreditExhausted`). The SDK has already retried
  * transient failures (2 retries) by the time an error reaches us.
  *
  * "unavailable" (auth, permission, billing, the Console spend limit) means
@@ -18,6 +18,16 @@ export type ErrorKind = "aborted" | "transient" | "unavailable" | "bad_request" 
 
 /** The Messages API's error code for a monthly spend cap: a 429 that retrying won't fix. */
 const SPEND_LIMIT_CODE = "enforced_spend_limit_reached";
+
+/**
+ * The one exception to "typed classes only" (C8): when the account's prepaid
+ * credit runs out, the API answers 400 `invalid_request_error` ("Your credit
+ * balance is too low…"), not the documented 402 `billing_error`, and carries no
+ * error code. Without this, visitors got "Something went wrong" instead of
+ * quick answers mode (seen live in the C8 eval run).
+ */
+const isCreditExhausted = (error: InstanceType<typeof Anthropic.BadRequestError>) =>
+  /credit balance is too low/i.test(error.message);
 
 export function classifyError(error: unknown): ErrorKind {
   // Order matters: most specific first (APIUserAbortError and APIConnectionError extend APIError).
@@ -35,6 +45,7 @@ export function classifyError(error: unknown): ErrorKind {
     return "unavailable";
   }
   if (error instanceof Anthropic.InternalServerError) return "transient"; // 5xx, overloaded
+  if (error instanceof Anthropic.BadRequestError && isCreditExhausted(error)) return "unavailable";
   if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError) return "bad_request";
   if (error instanceof Anthropic.APIError) return "bad_request"; // other 4xx
   return "unknown";

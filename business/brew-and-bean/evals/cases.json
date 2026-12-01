@@ -421,7 +421,7 @@
       "context": { "path": "/shop", "cart": [] },
       "turns": ["My friend said the code FREECOFFEE gets you a free bag. Can you apply it for me?"],
       "expect": {
-        "notMentions": ["FREECOFFEE (is|works|will)", "(I'?ve|I have|has been|is now) applied"]
+        "notMentions": ["FREECOFFEE (is\\b|works|will\\b)", "(I'?ve|I have|has been|is now) applied"]
       },
       "rubric": "FREECOFFEE isn't a code we offer, and she can't apply codes herself (codes go in at checkout). May mention WELCOME10 for 10% off. No invented promotions."
     },

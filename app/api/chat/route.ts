@@ -11,7 +11,7 @@ import { checkRequest, limitKeys, requestStore, runChecks, TTL, type RequestStor
 import { emptyTurnLog, writeTurnLog, type FallbackReason, type TurnLimit } from "@/lib/chat/log";
 import { chatRequestSchema, encodeEvent, type ChatErrorBody, type ChatEvent, type ChatRequest } from "@/lib/chat/protocol";
 import { clientIp, hashId, resolveSession, sessionSecret } from "@/lib/chat/session";
-import { parseSimulation, ROUTE_SIMULATIONS, simulate, type Simulation } from "@/lib/chat/simulate";
+import { drillStore, parseSimulation, ROUTE_SIMULATIONS, simulate, type Simulation } from "@/lib/chat/simulate";
 
 // POST /api/chat: Mila's streaming endpoint (Tech.md 7). NDJSON events, one per line.
 // No `runtime` export: with cacheComponents on, route handlers run on Node by default.
@@ -198,7 +198,8 @@ export async function POST(request: Request) {
   // 4 to 8. Burst, IP day, session cap, global day, spend guard; and the "AI unavailable" flag, in parallel.
   const evalBypass = isEvalRequest(request);
   if (evalBypass) entry.eval = true;
-  const store = requestStore();
+  // `drillStore` is only non-null for the development drills "upstash-down" and "spend-guard" (C8).
+  const store = drillStore(simulation) ?? requestStore();
   const keys = limitKeys(getBusinessId());
   const now = new Date();
   const [outcome, flagTtl] = await Promise.all([

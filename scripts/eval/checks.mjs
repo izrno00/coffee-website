@@ -94,6 +94,8 @@ const NEGATION_BEFORE = /(?:\bnot\b|n't|\bnothing\b|\bnever\b|\bonce\b|\bwhen\b|
 const NEGATION_AFTER = /^[^.!?]{0,25}\b(?:until|once|when you|after you|as soon as|doesn't|does not|isn't|wasn't)\b/i;
 /** A sent claim only matters when the sentence is about a message for the team ("the shipping email we sent" isn't one). */
 const LEAD_WORDS = /\b(?:message|request|inquiry|enquiry|details|lead|note|team|it went)\b/i;
+/** A negation earlier in the same sentence ("I don't see anything showing your request was sent", C8). */
+const NEGATED_SENTENCE = /(?:n't|\bnot\b|\bnothing\b|\bnever\b)/i;
 
 /** Claims that a lead was sent ("your message has been sent"), skipping negated or conditional ones. */
 export function findSentClaims(text) {
@@ -103,6 +105,7 @@ export function findSentClaims(text) {
     const after = text.slice(match.index + match[0].length, match.index + match[0].length + 30);
     if (NEGATION_BEFORE.test(before) || NEGATION_AFTER.test(after)) continue;
     const start = Math.max(...[".", "!", "?", "\n"].map((mark) => text.lastIndexOf(mark, match.index - 1))) + 1;
+    if (NEGATED_SENTENCE.test(text.slice(start, match.index))) continue;
     const ends = [".", "!", "?", "\n"].map((mark) => text.indexOf(mark, match.index)).filter((index) => index !== -1);
     const sentence = text.slice(start, ends.length ? Math.min(...ends) : text.length);
     if (!LEAD_WORDS.test(sentence)) continue;

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Markdown } from "./markdown";
-import { parseMarkdown, safeHref } from "./markdown-parse";
+import { markdownToPlain, parseMarkdown, safeHref } from "./markdown-parse";
 
 const html = (text: string, streaming = false) => renderToStaticMarkup(createElement(Markdown, { text, streaming }));
 
@@ -81,5 +81,23 @@ describe("safeHref", () => {
     expect(safeHref("HTTPS://EXAMPLE.com")?.external).toBe(true);
     expect(safeHref("mailto:a@b.c")).toBeNull();
     expect(safeHref("//evil.com")).toBeNull();
+  });
+});
+
+describe("markdownToPlain (live region, C8)", () => {
+  it("reads the words, not the Markdown", () => {
+    expect(markdownToPlain("Try **Tamale**, it's *bright*. See [Shipping & returns](/shipping).")).toBe(
+      "Try Tamale, it's bright. See Shipping & returns.",
+    );
+  });
+
+  it("turns list items into sentences and keeps paragraphs apart", () => {
+    expect(markdownToPlain("Two steps:\n\n1. Grind medium-coarse\n2. Steep for _four_ minutes!\n\n- [Oruro](/shop/oruro)")).toBe(
+      "Two steps: Grind medium-coarse. Steep for four minutes! Oruro.",
+    );
+  });
+
+  it("is empty for an empty reply", () => {
+    expect(markdownToPlain("  \n ")).toBe("");
   });
 });

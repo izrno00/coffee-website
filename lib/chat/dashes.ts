@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * The owner's rule: no em dashes in any copy, Mila's replies included
  * (owner, 2026-11-29). The prompt asks for none; this streaming filter

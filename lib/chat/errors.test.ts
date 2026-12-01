@@ -40,4 +40,24 @@ describe("errors", () => {
     });
     expect(errorToEvent(new Anthropic.APIUserAbortError(), messages)).toBeNull();
   });
+
+  it("C8: an exhausted credit balance (a 400, not a 402) is unavailable, so quick answers take over", () => {
+    // The body the live API returned in C8, minus the request id.
+    const credit = Anthropic.APIError.generate(
+      400,
+      {
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+        },
+      },
+      undefined,
+      headers,
+    );
+    expect(credit).toBeInstanceOf(Anthropic.BadRequestError);
+    expect(classifyError(credit)).toBe("unavailable");
+    // Any other 400 stays a plain bad request.
+    expect(classifyError(apiError(400, "invalid_request_error"))).toBe("bad_request");
+  });
 });

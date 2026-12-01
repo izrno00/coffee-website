@@ -8,7 +8,11 @@ export function useChatState() {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
 }
 
-const PHONE_QUERY = "(width < 40rem)";
+/**
+ * "Phone" for the chat: under 640px wide, or a short touch screen (a phone in
+ * landscape; owner, C8). Keep it in step with the chat utilities in globals.css.
+ */
+export const PHONE_QUERY = "(width < 40rem), (height < 30rem) and (pointer: coarse)";
 
 function subscribePhone(callback: () => void) {
   const query = window.matchMedia(PHONE_QUERY);
@@ -16,7 +20,7 @@ function subscribePhone(callback: () => void) {
   return () => query.removeEventListener("change", callback);
 }
 
-/** Below the `sm` breakpoint the chat is full screen and modal (UI-rules A10). */
+/** On phones (PHONE_QUERY) the chat is full screen and modal (UI-rules A10). */
 export function useIsPhone() {
   return useSyncExternalStore(
     subscribePhone,

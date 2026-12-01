@@ -1,3 +1,5 @@
+import "server-only";
+
 // Quick answers mode (C6, Tech.md 7.9): scripted replies from the FAQ and the
 // catalogue when the AI can't be used. Same protocol as an AI turn.
 

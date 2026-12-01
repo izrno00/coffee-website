@@ -335,3 +335,45 @@ describe("POST /api/chat: protection (C5)", () => {
     expect(terminal(list)).toEqual([{ type: "done" }]);
   });
 });
+
+describe("POST /api/chat: C8 failure drills (development only)", () => {
+  const ok = () =>
+    runTurn.mockImplementation(async ({ emit }) => {
+      emit({ type: "text", delta: "Hi!" });
+      return summary;
+    });
+  const drill = (name: string) => post(valid, { headers: { "x-chat-simulate": name } });
+
+  it("upstash-down: every store call falls back to memory with a warning, and the chat keeps working", async () => {
+    ok();
+    vi.stubEnv("NODE_ENV", "development");
+    const list = await events(await drill("upstash-down"));
+    expect(runTurn).toHaveBeenCalledOnce();
+    expect(terminal(list)).toEqual([expect.objectContaining({ type: "done" })]);
+    const [line] = await flushAfter();
+    expect(JSON.parse(line)).toMatchObject({ mode: "ai", store: "upstash+memory" });
+  });
+
+  it("spend-guard: the real guard sends the turn to quick answers without calling the model", async () => {
+    ok();
+    vi.stubEnv("NODE_ENV", "development");
+    const list = await events(await drill("spend-guard"));
+    expect(runTurn).not.toHaveBeenCalled();
+    expect(list[0]).toEqual({ type: "mode", value: "fallback" });
+    expect(terminal(list)).toEqual([{ type: "done" }]);
+    const [line] = await flushAfter();
+    expect(JSON.parse(line)).toMatchObject({ mode: "fallback", fallback: "spend", limit: "spend" });
+  });
+
+  it("production ignores the simulate header", async () => {
+    ok();
+    vi.stubEnv("NODE_ENV", "production");
+    for (const name of ["spend-guard", "server-500", "drop"]) {
+      const response = await drill(name);
+      expect(response.status).toBe(200);
+      // A normal AI turn. (`done` still has usage here: the route reads NODE_ENV once, when it loads.)
+      expect(terminal(await events(response))).toEqual([expect.objectContaining({ type: "done" })]);
+    }
+    expect(runTurn).toHaveBeenCalledTimes(3);
+  });
+});

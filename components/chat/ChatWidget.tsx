@@ -8,7 +8,7 @@ import { OPEN_CHAT_EVENT } from "@/lib/chat-events";
 import { fill } from "@/lib/chat/copy";
 import * as store from "@/lib/chat/store";
 import { GreetingBubble } from "./GreetingBubble";
-import { useChatState, useHydrated, useIsPhone } from "./hooks";
+import { PHONE_QUERY, useChatState, useHydrated, useIsPhone } from "./hooks";
 import { Launcher } from "./Launcher";
 import type { ChatConfig, ProductName } from "./types";
 
@@ -71,7 +71,7 @@ export function ChatWidget(props: ChatWidgetProps) {
 
   // After a reload, a chat that was open reopens on desktop and comes back minimized on phones (owner, C3).
   useEffect(() => {
-    if (window.matchMedia("(width < 40rem)").matches && store.getSnapshot().ui.open) {
+    if (window.matchMedia(PHONE_QUERY).matches && store.getSnapshot().ui.open) {
       store.dispatch({ type: "ui", patch: { open: false } });
     }
   }, []);

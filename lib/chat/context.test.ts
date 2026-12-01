@@ -22,7 +22,7 @@ describe("renderContext", () => {
   it("renders page and cart with the free-shipping distance", () => {
     const context = resolveContext({ path: "/shop/tamale", cart: [{ slug: "tamale", quantity: 2 }] });
     expect(renderContext(context)).toBe(
-      "The visitor is on the product page for Tamale (tamale). Their cart has 2 × Tamale ($42.00). Subtotal $42.00, $3.00 away from free standard shipping.",
+      `The visitor is on the product page for Tamale (tamale). Tamale costs $21.00 for a 250 g bag. "This one", "this coffee" or "it" in their message means Tamale, so answer about Tamale directly and don't ask which coffee they mean. Their cart has 2 × Tamale ($42.00). Subtotal $42.00, $3.00 away from free standard shipping.`,
     );
   });
 

@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Splits Mila's trailing `<followups>q1 | q2 | q3</followups>` tag out of the
  * streamed text (Tech.md 7.8). Text passes straight through; only a tail that

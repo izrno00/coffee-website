@@ -96,7 +96,7 @@ describe("runTurn", () => {
     ]);
     expect(request.messages.at(-1)).toEqual({
       role: "system",
-      content: "Website context: The visitor is on the product page for Tamale (tamale). Their cart is empty.",
+      content: "Website context: The visitor is on the product page for Tamale (tamale). Tamale costs $21.00 for a 250 g bag. \"This one\", \"this coffee\" or \"it\" in their message means Tamale, so answer about Tamale directly and don't ask which coffee they mean. Their cart is empty.",
     });
     expect(request).not.toHaveProperty("thinking");
     expect(request).not.toHaveProperty("tool_choice");

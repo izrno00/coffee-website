@@ -15,8 +15,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Privacy policy (Chat-roadmap C1). It describes the chat as the roadmap
- * builds it (C2 to C5); C8 checks it again against the real behavior.
+ * Privacy policy (Chat-roadmap C1), checked line by line against the real
+ * behavior in C8 (storage time, logs, cookies, providers). C8 found Stripe's
+ * two fraud-prevention cookies on /checkout.
  */
 export default function PrivacyPage() {
   const { business, bot, chat } = getConfig();
@@ -31,7 +32,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           {business.name} is a demo store, and this page isn&apos;t legal advice. Last updated
-          November 29, 2026.
+          December 1, 2026.
         </p>
       </PolicyIntro>
 
@@ -91,8 +92,10 @@ export default function PrivacyPage() {
 
         <PolicySection id="cookies" title="Cookies">
           <p>
-            The only cookie is the chat session cookie described above. It&apos;s needed for the
-            chat to work, so there&apos;s no banner. No analytics, tracking or advertising cookies.
+            The chat uses one session cookie, described above. When you open the checkout, Stripe
+            sets two cookies of its own (__stripe_mid and __stripe_sid) to help prevent fraud. All
+            of them are needed for the site to work, so there&apos;s no banner. No analytics,
+            tracking or advertising cookies.
           </p>
         </PolicySection>
 

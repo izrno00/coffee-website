@@ -61,6 +61,11 @@ const SIMULATIONS = [
   "lead-form",
   "unavailable",
   "transient",
+  "drop",
+  "malformed",
+  "server-500",
+  "upstash-down",
+  "spend-guard",
 ] as const;
 
 /**

@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * The storage behind the chat limits (Tech.md 8.3). Two adapters share this
  * interface: Upstash Redis (shared by every server instance) and an

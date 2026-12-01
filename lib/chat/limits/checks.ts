@@ -1,3 +1,5 @@
+import "server-only";
+
 import { isOverBudget, readSpend, type Budget } from "../budget";
 import type { ChatErrorBody } from "../protocol";
 import { TTL, type LimitKeys } from "./keys";

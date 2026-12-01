@@ -98,7 +98,13 @@ export const describeCartLines = (cart: ContextCartLine[]) =>
  * $3.00 away from free standard shipping."
  */
 export function renderContext(context: VisitorContext): string {
-  const page = `The visitor is on ${context.page}.`;
+  let page = `The visitor is on ${context.page}.`;
+  // C8: "how much is this one?" on a product page still got "which coffee?" now and then (C7),
+  // so the page line names the coffee, its price, and what "this one" means.
+  const product = context.productSlug ? getProduct(context.productSlug) : undefined;
+  if (product) {
+    page += ` ${product.name} costs ${formatCents(lineTotalCents(product.price, 1))} for a ${product.sizeGrams} g bag. "This one", "this coffee" or "it" in their message means ${product.name}, so answer about ${product.name} directly and don't ask which coffee they mean.`;
+  }
   if (context.cart.length === 0) return `${page} Their cart is empty.`;
   return `${page} Their cart has ${describeCartLines(context.cart)}. ${describeSubtotal(cartSubtotalCents(context.cart))}`;
 }

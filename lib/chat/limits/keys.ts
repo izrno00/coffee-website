@@ -1,3 +1,5 @@
+import "server-only";
+
 /** Limit keys and TTLs (Tech.md 8.3). */
 
 const HOUR = 3600;

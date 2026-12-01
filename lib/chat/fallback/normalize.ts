@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * Text normalizing for quick answers mode (C6). Pure functions, no I/O.
  *
